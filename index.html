@@ -8062,6 +8062,7 @@ const vhNormType = v => {
   const s = String(v == null ? '' : v).trim().toLowerCase();
   if (s.includes('переработ')) return 'Переработчик';
   if (s.includes('постав')) return 'Поставщик';
+  if (s.includes('давальч')) return 'Давалец';
   return 'Не указано';
 };
 
@@ -8251,7 +8252,7 @@ const buildVhAnalytics = wb => {
     onsiteRows: [], onsiteActs: new Set(), onsiteMass: 0, onsitePieces: 0, onsiteByName: {},
     actPlace: {},   // { №акта: {on,off,onM,offM,onQ,offQ} } — где проводился контроль
   });
-  const sup = mkSide(), proc = mkSide();
+  const sup = mkSide(), proc = mkSide(), dav = mkSide();
   const allActs = new Set();
   const critByActAll = {}, critMassAll = {};
   let totalMass = 0, totalPieces = 0, scrapMass = 0;
@@ -8298,7 +8299,7 @@ const buildVhAnalytics = wb => {
       if (!byMonthRaw[monKey]) byMonthRaw[monKey] = { key: monKey, label: `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`, supMass: 0, procMass: 0, supActs: new Set(), procActs: new Set() };
     }
 
-    const side = type === 'Переработчик' ? proc : (type === 'Поставщик' ? sup : null);
+    const side = type === 'Переработчик' ? proc : (type === 'Поставщик' ? sup : (type === 'Давалец' ? dav : null));
     if (side) {
       side.acts.add(num);
       side.rowsCount++; side.mass += m; side.pieces += pcs;
@@ -8437,6 +8438,7 @@ const buildVhAnalytics = wb => {
 
   const supF = finalizeSide(sup);
   const procF = finalizeSide(proc);
+  const davF = finalizeSide(dav);
 
   const critDataAll = vhCritFromActs(critByActAll);
 
@@ -8453,9 +8455,9 @@ const buildVhAnalytics = wb => {
   return {
     rowsCount: rawList.length,
     totalActs: allActs.size, totalMass, totalPieces, scrapMass,
-    contractorsTotal: supF.contractors + procF.contractors,
+    contractorsTotal: supF.contractors + procF.contractors + davF.contractors,
     critData: critDataAll, critMass: critMassAll,
-    sup: supF, proc: procF,
+    sup: supF, proc: procF, dav: davF,
     byMonth, byDate, minD, maxD, periodLabel, isWeekFile,
     rawList,
   };
@@ -8572,7 +8574,7 @@ const vhSideSectionHTML = (s, pfx, num, title, color, isProc) => {
   const nomenN = Math.min(s.byNomen.length, 10);
   const groupsN = Math.min(s.byGroup.length, 12);
   const ndH = Math.max(280, s.nameDefect.names.length * 56 + 80);
-  const contractorWord = isProc ? 'переработчик(ам)' : 'поставщик(ам)';
+  const contractorWord = isProc === 'dav' ? 'давальцам' : (isProc ? 'переработчик(ам)' : 'поставщик(ам)');
   return `
     <div class="pdf-section">
       ${sectionHead(num, title, color, `${fmt(s.actsCount)} акт(ов) по ${fmt(s.contractors)} ${contractorWord} · ${fmtT(s.mass)} · ${fmt(s.pieces)} шт забраковано`)}
@@ -8758,8 +8760,9 @@ const renderVhDashboard = a => {
 
   const hasSup = a.sup.actsCount > 0;
   const hasProc = a.proc.actsCount > 0;
+  const hasDav = a.dav.actsCount > 0;
   const hasBoth = hasSup && hasProc;
-  const topAll = [...a.sup.byNameMass.map(x => ({ ...x, type: 'Поставщик' })), ...a.proc.byNameMass.map(x => ({ ...x, type: 'Переработчик' }))]
+  const topAll = [...a.sup.byNameMass.map(x => ({ ...x, type: 'Поставщик' })), ...a.proc.byNameMass.map(x => ({ ...x, type: 'Переработчик' })), ...a.dav.byNameMass.map(x => ({ ...x, type: 'Давалец' }))]
     .sort((x, y) => y.mass - x.mass);
   const leader = topAll[0];
 
@@ -8850,14 +8853,14 @@ const renderVhDashboard = a => {
           <span class="exec-icon">📥</span>
           <div>
             <div class="exec-title">Входной контроль — сводка для руководства</div>
-            <div class="exec-sub">Поставщики СиМ и переработчики${a.periodLabel ? ' · период: ' + esc(a.periodLabel) : ''}</div>
+            <div class="exec-sub">Поставщики СиМ, переработчики и давальцы${a.periodLabel ? ' · период: ' + esc(a.periodLabel) : ''}</div>
           </div>
         </div>
         <div class="exec-grid">
           <div class="exec-card" style="--accent:${VH_TEAL};">
             <div class="exec-card-label">Актов ВХ (уник. №)</div>
             <div class="exec-card-value">${fmt(a.totalActs)}</div>
-            <div class="exec-trend" style="color:${C.mid};">СиМ — ${fmt(a.sup.actsCount)} · переработчики — ${fmt(a.proc.actsCount)}</div>
+            <div class="exec-trend" style="color:${C.mid};">СиМ — ${fmt(a.sup.actsCount)} · переработчики — ${fmt(a.proc.actsCount)} · давальцы — ${fmt(a.dav.actsCount)}</div>
           </div>
           <div class="exec-card" style="--accent:${C.orange};">
             <div class="exec-card-label">Масса несоответствий</div>
@@ -8888,7 +8891,7 @@ const renderVhDashboard = a => {
         <div class="kpi"><div class="kpi-label">Контрагентов</div><div class="kpi-value" style="color:${VH_TEAL};">${fmt(a.contractorsTotal)}</div><div class="kpi-unit">поставщики + переработчики</div></div>
       </div>
       <div style="font-size:12.5px;color:var(--text-muted);margin-top:10px;">
-        Разбивка сходится с итогом: ${fmt(a.sup.actsCount)} + ${fmt(a.proc.actsCount)} = <b>${fmt(a.totalActs)}</b> актов, ${fmt(a.sup.contractors)} + ${fmt(a.proc.contractors)} = <b>${fmt(a.contractorsTotal)}</b> контрагентов. Выездной контроль — это <b>часть</b> актов по переработчикам, а не дополнение к ним: он уже учтён в строке «Актов — переработчики».
+        Разбивка сходится с итогом: ${fmt(a.sup.actsCount)} + ${fmt(a.proc.actsCount)} + ${fmt(a.dav.actsCount)} = <b>${fmt(a.totalActs)}</b> актов, ${fmt(a.sup.contractors)} + ${fmt(a.proc.contractors)} + ${fmt(a.dav.contractors)} = <b>${fmt(a.contractorsTotal)}</b> контрагентов. Выездной контроль — это <b>часть</b> актов по переработчикам, а не дополнение к ним: он уже учтён в строке «Актов — переработчики».
       </div>
     </div>
 
@@ -8948,6 +8951,7 @@ const renderVhDashboard = a => {
 
     ${vhSideSectionHTML(a.sup, 'vhs', 5, 'Поставщики сырья и материалов (СиМ)', C.blue, false)}
     ${vhSideSectionHTML(a.proc, 'vhp', hasSup ? 6 : 5, 'Переработчики', C.orange, true)}
+    ${hasDav ? vhSideSectionHTML(a.dav, 'vhd', (hasSup ? 1 : 0) + (hasProc ? 1 : 0) + 5, 'Давальцы', C.purple, 'dav') : ''}
 
     <div class="pdf-section">
       <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:4px 0 8px;">
@@ -9002,14 +9006,15 @@ const renderVhDashboard = a => {
     const typeItems = [];
     if (hasSup) typeItems.push({ name: 'Поставщики СиМ', value: Math.round(a.sup.mass), color: C.blue });
     if (hasProc) typeItems.push({ name: 'Переработчики', value: Math.round(a.proc.mass), color: C.orange });
+    if (hasDav) typeItems.push({ name: 'Давальческое сырьё', value: Math.round(a.dav.mass), color: C.purple });
     vhDonut('vh_typeDonut', typeItems, 'кг');
 
     mkVh('vh_typeActs', {
       type: 'bar',
       data: {
-        labels: [...(hasSup ? ['Поставщики СиМ'] : []), ...(hasProc ? ['Переработчики'] : [])],
-        datasets: [{ data: [...(hasSup ? [a.sup.actsCount] : []), ...(hasProc ? [a.proc.actsCount] : [])],
-          backgroundColor: [...(hasSup ? [C.blue] : []), ...(hasProc ? [C.orange] : [])], borderRadius: 8, maxBarThickness: 90 }],
+        labels: [...(hasSup ? ['Поставщики СиМ'] : []), ...(hasProc ? ['Переработчики'] : []), ...(hasDav ? ['Давальческое сырьё'] : [])],
+        datasets: [{ data: [...(hasSup ? [a.sup.actsCount] : []), ...(hasProc ? [a.proc.actsCount] : []), ...(hasDav ? [a.dav.actsCount] : [])],
+          backgroundColor: [...(hasSup ? [C.blue] : []), ...(hasProc ? [C.orange] : []), ...(hasDav ? [C.purple] : [])], borderRadius: 8, maxBarThickness: 90 }],
       },
       options: {
         responsive: true, maintainAspectRatio: false,
