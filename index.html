@@ -8010,7 +8010,7 @@ const vhCharts = [];      // графики отчёта «Акты ВХ»
 const vhCmpCharts = [];   // графики «Сравнение ВХ» — отдельно, чтобы не гасить отчёт
 
 const VH_TEAL = '#0d9488';
-const VH_TYPE_COLORS = { 'Поставщик': C.blue, 'Переработчик': C.orange, 'Не указано': C.mid };
+const VH_TYPE_COLORS = { 'Поставщик': C.blue, 'Переработчик': C.orange, 'Давалец': C.purple, 'Не указано': C.mid };
 
 const VH_CRIT_ORDER = ['В лом', 'Неустранимое', 'Малозначительное неустранимое', 'В работу с доработкой', 'В работу в штатном режиме', 'Устранимое', 'Малозначительное', 'Не указана'];
 const VH_CRIT_COLORS = {
@@ -9002,7 +9002,7 @@ const renderVhDashboard = a => {
   dash.innerHTML = html;
 
   // ── Графики сводного блока ──
-  if (hasSup || hasProc) {
+  if (hasSup || hasProc || hasDav) {
     const typeItems = [];
     if (hasSup) typeItems.push({ name: 'Поставщики СиМ', value: Math.round(a.sup.mass), color: C.blue });
     if (hasProc) typeItems.push({ name: 'Переработчики', value: Math.round(a.proc.mass), color: C.orange });
