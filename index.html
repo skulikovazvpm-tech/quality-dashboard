@@ -8295,8 +8295,8 @@ const buildVhAnalytics = wb => {
       if (!maxD || d > maxD) maxD = d;
       dayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       monKey = dayKey.slice(0, 7);
-      if (!byDate[dayKey]) byDate[dayKey] = { sup: 0, proc: 0 };
-      if (!byMonthRaw[monKey]) byMonthRaw[monKey] = { key: monKey, label: `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`, supMass: 0, procMass: 0, supActs: new Set(), procActs: new Set() };
+      if (!byDate[dayKey]) byDate[dayKey] = { sup: 0, proc: 0, dav: 0 };
+      if (!byMonthRaw[monKey]) byMonthRaw[monKey] = { key: monKey, label: `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`, supMass: 0, procMass: 0, davMass: 0, supActs: new Set(), procActs: new Set(), davActs: new Set() };
     }
 
     const side = type === 'Переработчик' ? proc : (type === 'Поставщик' ? sup : (type === 'Давалец' ? dav : null));
@@ -8347,9 +8347,10 @@ const buildVhAnalytics = wb => {
       }
 
       if (dayKey) {
-        byDate[dayKey][side === proc ? 'proc' : 'sup'] += m;
+        byDate[dayKey][side === dav ? 'dav' : side === proc ? 'proc' : 'sup'] += m;
         const mo = byMonthRaw[monKey];
         if (side === proc) { mo.procMass += m; mo.procActs.add(num); }
+        else if (side === dav) { mo.davMass += m; mo.davActs.add(num); }
         else { mo.supMass += m; mo.supActs.add(num); }
       }
     }
@@ -8443,7 +8444,7 @@ const buildVhAnalytics = wb => {
   const critDataAll = vhCritFromActs(critByActAll);
 
   const byMonth = Object.values(byMonthRaw).sort((a, b) => a.key.localeCompare(b.key))
-    .map(mo => ({ key: mo.key, label: mo.label, supMass: mo.supMass, procMass: mo.procMass, supActs: mo.supActs.size, procActs: mo.procActs.size }));
+    .map(mo => ({ key: mo.key, label: mo.label, supMass: mo.supMass, procMass: mo.procMass, davMass: mo.davMass, supActs: mo.supActs.size, procActs: mo.procActs.size }));
 
   let periodLabel = '', isWeekFile = false, spanDays = 0;
   if (minD && maxD) {
@@ -8580,7 +8581,7 @@ const vhSideSectionHTML = (s, pfx, num, title, color, isProc) => {
       ${sectionHead(num, title, color, `${fmt(s.actsCount)} акт(ов) по ${fmt(s.contractors)} ${contractorWord} · ${fmtT(s.mass)} · ${fmt(s.pieces)} шт забраковано`)}
       <div class="kpi-grid" style="margin-bottom:16px;">
         <div class="kpi"><div class="kpi-label">Актов (уник. №)</div><div class="kpi-value" style="color:${color};">${fmt(s.actsCount)}</div><div class="kpi-unit">${fmt(s.rowsCount)} позиций</div></div>
-        <div class="kpi"><div class="kpi-label">${isProc ? 'Переработчиков' : 'Поставщиков'}</div><div class="kpi-value" style="color:${CT.navy};">${fmt(s.contractors)}</div><div class="kpi-unit">контрагентов</div></div>
+        <div class="kpi"><div class="kpi-label">${isProc === 'dav' ? 'Давальцев' : isProc ? 'Переработчиков' : 'Поставщиков'}</div><div class="kpi-value" style="color:${CT.navy};">${fmt(s.contractors)}</div><div class="kpi-unit">контрагентов</div></div>
         <div class="kpi"><div class="kpi-label">Масса НСП</div><div class="kpi-value" style="color:${C.orange};">${fmtT(s.mass)}</div><div class="kpi-unit">${fmt(s.mass)} кг</div></div>
         <div class="kpi"><div class="kpi-label">Забраковано</div><div class="kpi-value" style="color:${C.teal};">${fmt(s.pieces)}</div><div class="kpi-unit">шт (позиции)</div></div>
       </div>
@@ -8589,15 +8590,15 @@ const vhSideSectionHTML = (s, pfx, num, title, color, isProc) => {
 
       ${cardHTML('Виды несоответствий: масса, кг (актов)', `<div class="chart-box" style="height:${Math.max(280, Math.min(s.byDefectMass.length, 12) * 40 + 60)}px;"><canvas id="${pfx}_defTypes"></canvas></div>`, C.blue, true)}
 
-      ${cardHTML('Масса несоответствий по ' + (isProc ? 'переработчикам' : 'поставщикам') + ' (кг)', `<div class="chart-box" style="height:${Math.max(260, namesCnt * 34 + 60)}px;"><canvas id="${pfx}_massByName"></canvas></div>`, C.orange, true)}
+      ${cardHTML('Масса несоответствий по ' + (isProc === 'dav' ? 'давальцам' : isProc ? 'переработчикам' : 'поставщикам') + ' (кг)', `<div class="chart-box" style="height:${Math.max(260, namesCnt * 34 + 60)}px;"><canvas id="${pfx}_massByName"></canvas></div>`, C.orange, true)}
 
       <div class="grid-2" style="margin-top:16px;">
-        ${cardHTML('Количество актов по ' + (isProc ? 'переработчикам' : 'поставщикам') + ' (уник. №)', `<div class="chart-box" style="height:${Math.max(260, nActs * 34 + 60)}px;"><canvas id="${pfx}_actsByName"></canvas></div>`, C.sky)}
+        ${cardHTML('Количество актов по ' + (isProc === 'dav' ? 'давальцам' : isProc ? 'переработчикам' : 'поставщикам') + ' (уник. №)', `<div class="chart-box" style="height:${Math.max(260, nActs * 34 + 60)}px;"><canvas id="${pfx}_actsByName"></canvas></div>`, C.sky)}
         ${cardHTML('Топ-' + topActsN + ' актов по массе (кг)', `<div class="chart-box" style="height:${Math.max(260, topActsN * 34 + 60)}px;"><canvas id="${pfx}_topActs"></canvas></div>`, color)}
       </div>
 
       <div style="margin-top:16px;">
-        ${cardHTML((isProc ? 'Переработчик' : 'Поставщик') + ' × вид несоответствия (масса, кг)', `<div class="chart-box" style="height:${ndH}px;"><canvas id="${pfx}_nameDefect"></canvas></div>`, C.purple, true)}
+        ${cardHTML((isProc === 'dav' ? 'Давалец' : isProc ? 'Переработчик' : 'Поставщик') + ' × вид несоответствия (масса, кг)', `<div class="chart-box" style="height:${ndH}px;"><canvas id="${pfx}_nameDefect"></canvas></div>`, C.purple, true)}
       </div>
 
       <div class="grid-2" style="margin-top:16px;">
@@ -8769,12 +8770,13 @@ const renderVhDashboard = a => {
   // Динамика: неделя/один месяц — по дням; несколько месяцев — по месяцам
   const dayKeys = Object.keys(a.byDate).sort();
   const multiMonth = !a.isWeekFile && a.byMonth.length > 1;
-  let dynLabels = [], dynSup = [], dynProc = [], dynUnit = 'кг', dynTitle = '';
+  let dynLabels = [], dynSup = [], dynProc = [], dynDav = [], dynUnit = 'кг', dynTitle = '';
   if (dayKeys.length) {
     if (multiMonth) {
       dynLabels = a.byMonth.map(m => m.label);
       dynSup = a.byMonth.map(m => +(m.supMass / 1000).toFixed(2));
       dynProc = a.byMonth.map(m => +(m.procMass / 1000).toFixed(2));
+      dynDav = a.byMonth.map(m => +(m.davMass / 1000).toFixed(2));
       dynUnit = 'т';
       dynTitle = 'Масса несоответствий по месяцам (т)';
     } else {
@@ -8787,6 +8789,7 @@ const renderVhDashboard = a => {
         dynLabels.push(key.slice(8, 10) + '.' + key.slice(5, 7));
         dynSup.push(Math.round((a.byDate[key] || {}).sup || 0));
         dynProc.push(Math.round((a.byDate[key] || {}).proc || 0));
+        dynDav.push(Math.round((a.byDate[key] || {}).dav || 0));
       }
       dynTitle = 'Масса несоответствий по датам контроля (кг)';
     }
@@ -8853,14 +8856,14 @@ const renderVhDashboard = a => {
           <span class="exec-icon">📥</span>
           <div>
             <div class="exec-title">Входной контроль — сводка для руководства</div>
-            <div class="exec-sub">Поставщики СиМ, переработчики и давальцы${a.periodLabel ? ' · период: ' + esc(a.periodLabel) : ''}</div>
+            <div class="exec-sub">Поставщики СиМ и переработчики${hasDav ? ', давальцы' : ''}${a.periodLabel ? ' · период: ' + esc(a.periodLabel) : ''}</div>
           </div>
         </div>
         <div class="exec-grid">
           <div class="exec-card" style="--accent:${VH_TEAL};">
             <div class="exec-card-label">Актов ВХ (уник. №)</div>
             <div class="exec-card-value">${fmt(a.totalActs)}</div>
-            <div class="exec-trend" style="color:${C.mid};">СиМ — ${fmt(a.sup.actsCount)} · переработчики — ${fmt(a.proc.actsCount)} · давальцы — ${fmt(a.dav.actsCount)}</div>
+            <div class="exec-trend" style="color:${C.mid};">СиМ — ${fmt(a.sup.actsCount)} · переработчики — ${fmt(a.proc.actsCount)}${hasDav ? ' · давальцы — ' + fmt(a.dav.actsCount) : ''}</div>
           </div>
           <div class="exec-card" style="--accent:${C.orange};">
             <div class="exec-card-label">Масса несоответствий</div>
@@ -8891,15 +8894,15 @@ const renderVhDashboard = a => {
         <div class="kpi"><div class="kpi-label">Контрагентов</div><div class="kpi-value" style="color:${VH_TEAL};">${fmt(a.contractorsTotal)}</div><div class="kpi-unit">поставщики + переработчики</div></div>
       </div>
       <div style="font-size:12.5px;color:var(--text-muted);margin-top:10px;">
-        Разбивка сходится с итогом: ${fmt(a.sup.actsCount)} + ${fmt(a.proc.actsCount)} + ${fmt(a.dav.actsCount)} = <b>${fmt(a.totalActs)}</b> актов, ${fmt(a.sup.contractors)} + ${fmt(a.proc.contractors)} + ${fmt(a.dav.contractors)} = <b>${fmt(a.contractorsTotal)}</b> контрагентов. Выездной контроль — это <b>часть</b> актов по переработчикам, а не дополнение к ним: он уже учтён в строке «Актов — переработчики».
+        Разбивка сходится с итогом: ${fmt(a.sup.actsCount)} + ${fmt(a.proc.actsCount)}${hasDav ? ' + ' + fmt(a.dav.actsCount) : ''} = <b>${fmt(a.totalActs)}</b> актов, ${fmt(a.sup.contractors)} + ${fmt(a.proc.contractors)}${hasDav ? ' + ' + fmt(a.dav.contractors) : ''} = <b>${fmt(a.contractorsTotal)}</b> контрагентов. Выездной контроль — это <b>часть</b> актов по переработчикам, а не дополнение к ним: он уже учтён в строке «Актов — переработчики».
       </div>
     </div>
 
-    ${hasBoth || hasSup || hasProc ? `
+    ${hasSup || hasProc || hasDav ? `
     <div class="pdf-section">
-      ${sectionHead(1, 'Структура: поставщики СиМ vs переработчики', VH_TEAL, leader ? `Крупнейший контрагент по массе — ${esc(leader.name)} (${fmtT(leader.mass)}, ${fmtPct(leader.mass, a.totalMass)})` : '')}
+      ${sectionHead(1, hasDav ? 'Структура: поставщики СиМ, переработчики и давальцы' : 'Структура: поставщики СиМ vs переработчики', VH_TEAL, leader ? `Крупнейший контрагент по массе — ${esc(leader.name)} (${fmtT(leader.mass)}, ${fmtPct(leader.mass, a.totalMass)})` : '')}
       <div class="grid-2">
-        ${cardHTML('Масса несоответствий: СиМ vs переработчики', `<div class="chart-box" style="height:280px;"><canvas id="vh_typeDonut"></canvas></div>`, C.orange)}
+        ${cardHTML(hasDav ? 'Масса несоответствий по типам контрагентов' : 'Масса несоответствий: СиМ vs переработчики', `<div class="chart-box" style="height:280px;"><canvas id="vh_typeDonut"></canvas></div>`, C.orange)}
         ${cardHTML('Количество актов по типу контрагента (уник. №)', `<div class="chart-box" style="height:280px;"><canvas id="vh_typeActs"></canvas></div>`, C.blue)}
       </div>
     </div>` : ''}
@@ -9037,7 +9040,7 @@ const renderVhDashboard = a => {
     const totalLabel = {
       display: true, anchor: 'end', align: 'top', offset: 2, clamp: true,
       rotation: rot, color: '#26323f', font: { size: 9.5, weight: 'bold' },
-      formatter: (v, ctx) => { const i = ctx.dataIndex; const t = (dynSup[i] || 0) + (dynProc[i] || 0); return t > 0 ? fmt(t) : ''; },
+      formatter: (v, ctx) => { const i = ctx.dataIndex; const t = (dynSup[i] || 0) + (dynProc[i] || 0) + (dynDav[i] || 0); return t > 0 ? fmt(t) : ''; },
     };
     const segLabel = {
       display: true, color: '#fff', anchor: 'center', align: 'center', font: { size: 11, weight: 'bold' },
@@ -9050,7 +9053,8 @@ const renderVhDashboard = a => {
         labels: dynLabels,
         datasets: [
           { label: 'Поставщики СиМ', data: dynSup, backgroundColor: C.blue, stack: 'd', borderRadius: 3, maxBarThickness: 46, datalabels: dayMode ? { display: false } : segLabel },
-          { label: 'Переработчики', data: dynProc, backgroundColor: C.orange, stack: 'd', borderRadius: 3, maxBarThickness: 46, datalabels: dayMode ? totalLabel : segLabel },
+          { label: 'Переработчики', data: dynProc, backgroundColor: C.orange, stack: 'd', borderRadius: 3, maxBarThickness: 46, datalabels: dayMode ? (hasDav ? { display: false } : totalLabel) : segLabel },
+          ...(hasDav ? [{ label: 'Давальцы', data: dynDav, backgroundColor: C.purple, stack: 'd', borderRadius: 3, maxBarThickness: 46, datalabels: dayMode ? totalLabel : segLabel }] : []),
         ],
       },
       options: {
@@ -9106,6 +9110,7 @@ const renderVhDashboard = a => {
 
   renderVhSideCharts(a.sup, 'vhs', C.blue, false);
   renderVhSideCharts(a.proc, 'vhp', C.orange, true);
+  if (hasDav) renderVhSideCharts(a.dav, 'vhd', C.purple, false);
 
   // % несоответствующей продукции от объёма поступлений
   [vhVolSupBlock, vhVolProcBlock].filter(Boolean).forEach(b => {
