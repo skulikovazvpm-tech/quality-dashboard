@@ -6934,9 +6934,12 @@ const renderRecDashboard = a => {
   if (!sel.length) {
     window.recPdfPeriod = '';
     recChartData = null; buildRecCharts(a);
-    dash.innerHTML = controls; bind(); return;
+    dash.innerHTML = controls; bind();
+    if(document.querySelector('.nav-item.active')?.dataset.tab==='rec-report'){document.getElementById('btnPDF').style.display='none';document.getElementById('btnPPTX').style.display='none';}
+    return;
   }
 
+  if(document.querySelector('.nav-item.active')?.dataset.tab==='rec-report') updatePdfButtonVisibility('rec-report');
   const per = M.perLabel(cur), perPrev = hasPrev ? M.perLabel(prev) : '';
   window.recPdfPeriod = `${per}${hasPrev ? ' / ' + prev + ' г.' : ''}`.replace(/^./, c => c.toUpperCase());
   const PER = `${M.label === 'год' ? '' : M.label + ' '}${cur}${hasPrev ? ' / ' + prev : ''} г.`; // «октябрь 2026 / 2025 г.»
@@ -7557,7 +7560,7 @@ const openRecArchiveFile = async (fn) => {
     recCurrentFileName = fn;
     recSelMonths = null;
     document.getElementById('recBusyZone').style.display = 'none';
-    document.getElementById('btnPDF').style.display = '';
+    updatePdfButtonVisibility('rec-report');
     const meta = recArchiveFiles.find(f => f.file === fn);
     document.getElementById('fname').textContent = '📎 ' + (meta?.name || fn);
     renderRecDashboard(a);
