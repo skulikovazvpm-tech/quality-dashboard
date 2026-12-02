@@ -3742,14 +3742,16 @@ const pptNativeChart = (slide, chart, a, range) => {
   const color=(v,f='1769AA')=>typeof v==='string' && /^#[0-9a-f]{6}$/i.test(v)?v.slice(1):f;
   const types={bar:'bar',line:'line',pie:'pie',doughnut:'doughnut'};
   const series=data.datasets.map((d,i)=>({name:d.label||'Ряд '+(i+1),labels,values:d.data.slice(from,to).map(v=>v==null?null:Number(typeof v==='object'?v[opt.indexAxis==='y'?'x':'y']:v))}));
+  // General suppresses a dangling decimal separator for mixed integer/fractional values.
+  const numberFormat=series.every(d=>d.values.every(v=>v==null||Number.isInteger(v)))?'#,##0':'General';
   const colors=data.datasets.map(d=>color(d.borderColor||d.backgroundColor));
   const circular=['pie','doughnut'].includes(cfg.type);
   const pointColors=Array.isArray(data.datasets[0]?.backgroundColor)?data.datasets[0].backgroundColor.slice(from,to).map(v=>color(v)):null;
-  const options={x:a.x/96,y:a.y/96,w:a.w/96,h:a.h/96,showTitle:false,showLegend:opt.plugins?.legend?.display!==false&&(circular||series.length>1),legendPos:'b',legendFontSize:10,catAxisLabelFontSize:10,valAxisLabelFontSize:10,showValue:opt.plugins?.datalabels?.display!==false,dataLabelPosition:circular?'bestFit':'outEnd',dataLabelFormatCode:'#,##0.##',dataLabelFormat:'#,##0.##',dataLabelColor:'26323F',dataLabelPosition:circular?'bestFit':'outEnd',dataLabelFontSize:10,chartColors:circular&&pointColors?pointColors:colors,showCatName:false,showPercent:circular,barDir:opt.indexAxis==='y'?'bar':'col',barGrouping:Object.values(opt.scales||{}).some(v=>v.stacked)?'stacked':'clustered',showCatName:false,showBorder:false,showMarker:true,holeSize:55};
+  const options={x:a.x/96,y:a.y/96,w:a.w/96,h:a.h/96,showTitle:false,showLegend:opt.plugins?.legend?.display!==false&&(circular||series.length>1),legendPos:'b',legendFontSize:10,catAxisLabelFontSize:10,valAxisLabelFontSize:10,showValue:opt.plugins?.datalabels?.display!==false,dataLabelPosition:circular?'bestFit':'outEnd',dataLabelFormatCode:numberFormat,dataLabelFormat:numberFormat,valAxisNumFmt:numberFormat,dataLabelColor:'26323F',dataLabelPosition:circular?'bestFit':'outEnd',dataLabelFontSize:10,chartColors:circular&&pointColors?pointColors:colors,showCatName:false,showPercent:circular,barDir:opt.indexAxis==='y'?'bar':'col',barGrouping:Object.values(opt.scales||{}).some(v=>v.stacked)?'stacked':'clustered',showCatName:false,showBorder:false,showMarker:true,holeSize:55};
   if(cfg.type==='bar'&&series.length===1&&pointColors) {options.chartColors=pointColors;options.varyColors=true;}
   const mixed=data.datasets.some(d=>d.type&&d.type!==cfg.type);
   if(mixed){
-    const groups=data.datasets.map((d,i)=>({type:types[d.type||cfg.type],data:[series[i]],options:{chartColors:[colors[i]],secondaryValAxis:!!(d.yAxisID&&d.yAxisID!=='y'),secondaryCatAxis:!!(d.yAxisID&&d.yAxisID!=='y')}}));
+    const groups=data.datasets.map((d,i)=>({type:types[d.type||cfg.type],data:[series[i]],options:{chartColors:[colors[i]],dataLabelFormatCode:series[i].values.every(v=>v==null||Number.isInteger(v))?'#,##0':'General',secondaryValAxis:!!(d.yAxisID&&d.yAxisID!=='y'),secondaryCatAxis:!!(d.yAxisID&&d.yAxisID!=='y')}}));
     slide.addChart(groups,options);
   } else slide.addChart(types[cfg.type],series,options);
 };
