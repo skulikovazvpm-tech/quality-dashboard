@@ -3734,6 +3734,26 @@ const pdfSplitRows = (cap, availCss) => {
 };
 
 // Сборка PDF
+
+const pptNativeChart = (slide, chart, a, range) => {
+  const cfg=chart.config, opt=cfg.options||{}, data=chart.data;
+  const from=range?range[0]:0, to=range?range[1]:data.labels.length;
+  const labels=data.labels.slice(from,to).map(v=>Array.isArray(v)?v.join(' '):String(v??''));
+  const color=(v,f='1769AA')=>typeof v==='string' && /^#[0-9a-f]{6}$/i.test(v)?v.slice(1):f;
+  const types={bar:'bar',line:'line',pie:'pie',doughnut:'doughnut'};
+  const series=data.datasets.map((d,i)=>({name:d.label||'Ряд '+(i+1),labels,values:d.data.slice(from,to).map(v=>v==null?null:Number(typeof v==='object'?v[opt.indexAxis==='y'?'x':'y']:v))}));
+  const colors=data.datasets.map(d=>color(d.borderColor||d.backgroundColor));
+  const circular=['pie','doughnut'].includes(cfg.type);
+  const pointColors=Array.isArray(data.datasets[0]?.backgroundColor)?data.datasets[0].backgroundColor.slice(from,to).map(v=>color(v)):null;
+  const options={x:a.x/96,y:a.y/96,w:a.w/96,h:a.h/96,showTitle:false,showLegend:opt.plugins?.legend?.display!==false&&(circular||series.length>1),legendPos:'b',legendFontSize:10,catAxisLabelFontSize:10,valAxisLabelFontSize:10,showValue:opt.plugins?.datalabels?.display!==false,dataLabelPosition:circular?'bestFit':'outEnd',dataLabelFormatCode:'#,##0.##',dataLabelFormat:'#,##0.##',dataLabelColor:'26323F',dataLabelPosition:circular?'bestFit':'outEnd',dataLabelFontSize:10,chartColors:circular&&pointColors?pointColors:colors,showCatName:false,showPercent:circular,barDir:opt.indexAxis==='y'?'bar':'col',barGrouping:Object.values(opt.scales||{}).some(v=>v.stacked)?'stacked':'clustered',showCatName:false,showBorder:false,showMarker:true,holeSize:55};
+  if(cfg.type==='bar'&&series.length===1&&pointColors) {options.chartColors=pointColors;options.varyColors=true;}
+  const mixed=data.datasets.some(d=>d.type&&d.type!==cfg.type);
+  if(mixed){
+    const groups=data.datasets.map((d,i)=>({type:types[d.type||cfg.type],data:[series[i]],options:{chartColors:[colors[i]],secondaryValAxis:!!(d.yAxisID&&d.yAxisID!=='y'),secondaryCatAxis:!!(d.yAxisID&&d.yAxisID!=='y')}}));
+    slide.addChart(groups,options);
+  } else slide.addChart(types[cfg.type],series,options);
+};
+
 const renderSectionsToPDF = async (sections, fileName, msgText, asPptx = false) => {
   const { jsPDF } = window.jspdf;
   const { W, H, S, X } = PDFS;
@@ -3782,9 +3802,10 @@ const renderSectionsToPDF = async (sections, fileName, msgText, asPptx = false) 
     const ctx = page.getContext('2d');
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     let pageNo = 0, firstPage = true;
+    let nativeObjects = [];
 
     const emit = () => {
-      if (pptx) { pptx.addSlide().addImage({data: page.toDataURL('image/png'), x:0, y:0, w:13.3333333333, h:7.5}); firstPage = false; return; }
+      if (pptx) { const slide=pptx.addSlide(); slide.addImage({data: page.toDataURL('image/png'), x:0, y:0, w:13.3333333333, h:7.5}); nativeObjects.forEach(fn=>fn(slide)); nativeObjects=[]; firstPage = false; return; }
       if (!firstPage) pdf.addPage([PDFS.mmW, PDFS.mmH], 'landscape');
       firstPage = false;
       pdf.addImage(page.toDataURL('image/png'), 'PNG', 0, 0, PDFS.mmW, PDFS.mmH, undefined, 'SLOW');
@@ -3888,6 +3909,7 @@ const renderSectionsToPDF = async (sections, fileName, msgText, asPptx = false) 
       return { x: b.x, y: b.y + used, w: b.w, h: b.h - used };
     };
     const drawChartIn = async (item, a, range) => {
+      if (pptx && ['bar','line','pie','doughnut'].includes(item.chart.config.type) && item.chart.data.labels?.length) { nativeObjects.push(slide=>pptNativeChart(slide,item.chart,a,range)); return; }
       const r = await pdfRenderChart(item.chart, a.w, a.h, range);
       ctx.drawImage(r.canvas, a.x, a.y, Math.floor(a.w), Math.floor(a.h));
       r.done();
