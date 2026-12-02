@@ -8459,9 +8459,17 @@ const buildVhAnalytics = wb => {
   const davF = finalizeSide(dav);
 
   const critDataAll = vhCritFromActs(critByActAll);
+  const warnings=[];
+  const unknown=rawList.filter(r=>!['Поставщик','Переработчик','Давалец'].includes(r.type));
+  if(unknown.length) warnings.push('Не определён тип контрагента: '+unknown.length+' позиций, '+unknown.reduce((s,r)=>s+r.mass,0).toFixed(2)+' кг. Эти позиции входят в общий итог, но не в разбивку по трём категориям.');
+  if(supF.actsCount+procF.actsCount+davF.actsCount!==allActs.size) warnings.push('Сумма актов по категориям отличается от количества уникальных актов. Проверьте типы и повторяющиеся номера между категориями.');
+  if(Math.abs(supF.mass+procF.mass+davF.mass-totalMass)>0.00001) warnings.push('Масса по категориям не совпадает с общей массой.');
+  const seen=new Set(); let duplicates=0; rawList.forEach(r=>{const k=JSON.stringify([r.num,r.dateStr,r.type,r.name,r.nomen,r.group,r.mass,r.pieces,r.def,r.crit,r.desc]); if(seen.has(k)) duplicates++; seen.add(k);});
+  if(duplicates) warnings.push('Возможные повторяющиеся позиции: '+duplicates+'. Автоматически не удалены.');
+  if(rawList.some(r=>!r.dt)) warnings.push('Есть позиции без корректной даты: они не входят в динамику по датам.');
 
   const byMonth = Object.values(byMonthRaw).sort((a, b) => a.key.localeCompare(b.key))
-    .map(mo => ({ key: mo.key, label: mo.label, supMass: mo.supMass, procMass: mo.procMass, davMass: mo.davMass, supActs: mo.supActs.size, procActs: mo.procActs.size }));
+    .map(mo => ({ key: mo.key, label: mo.label, supMass: mo.supMass, procMass: mo.procMass, davMass: mo.davMass, supActs: mo.supActs.size, procActs: mo.procActs.size, davActs: mo.davActs.size }));
 
   let periodLabel = '', isWeekFile = false, spanDays = 0;
   if (minD && maxD) {
@@ -8471,7 +8479,7 @@ const buildVhAnalytics = wb => {
   }
 
   return {
-    rowsCount: rawList.length,
+    warnings, rowsCount: rawList.length,
     totalActs: allActs.size, totalMass, totalPieces, scrapMass,
     contractorsTotal: supF.contractors + procF.contractors + davF.contractors,
     critData: critDataAll, critMass: critMassAll,
@@ -8902,16 +8910,18 @@ const renderVhDashboard = a => {
     </div>
 
     <div class="pdf-section">
+      ${a.warnings?.length?`<div class="card" style="border-left:4px solid ${C.orange};padding:12px;margin-bottom:12px;"><b>Контроль данных</b>${a.warnings.map(w=>`<div>${esc(w)}</div>`).join('')}</div>`:''}
       <div class="kpi-grid">
         <div class="kpi"><div class="kpi-label">Актов — СиМ</div><div class="kpi-value" style="color:${C.blue};">${fmt(a.sup.actsCount)}</div><div class="kpi-unit">по ${fmt(a.sup.contractors)} поставщикам</div></div>
         <div class="kpi"><div class="kpi-label">Масса — СиМ</div><div class="kpi-value" style="color:${C.blue};">${fmtT(a.sup.mass)}</div><div class="kpi-unit">${fmt(a.sup.mass)} кг</div></div>
         <div class="kpi"><div class="kpi-label">Актов — переработчики</div><div class="kpi-value" style="color:${C.orange};">${fmt(a.proc.actsCount)}</div><div class="kpi-unit">по ${fmt(a.proc.contractors)} контрагентам</div></div>
         <div class="kpi"><div class="kpi-label">Масса — переработчики</div><div class="kpi-value" style="color:${C.orange};">${fmtT(a.proc.mass)}</div><div class="kpi-unit">${fmt(a.proc.mass)} кг</div></div>
+        ${hasDav?`<div class="kpi"><div class="kpi-label">Актов — давальцы</div><div class="kpi-value" style="color:${C.purple};">${fmt(a.dav.actsCount)}</div></div><div class="kpi"><div class="kpi-label">Масса — давальцы</div><div class="kpi-value" style="color:${C.purple};">${fmtT(a.dav.mass)}</div><div class="kpi-unit">${fmt(a.dav.mass)} кг</div></div>`:''}
         <div class="kpi"><div class="kpi-label">Позиций в реестре</div><div class="kpi-value" style="color:${CT.navy};">${fmt(a.rowsCount)}</div><div class="kpi-unit">${fmt(a.totalPieces)} шт забраковано</div></div>
         <div class="kpi"><div class="kpi-label">Контрагентов</div><div class="kpi-value" style="color:${VH_TEAL};">${fmt(a.contractorsTotal)}</div><div class="kpi-unit">поставщики + переработчики</div></div>
       </div>
       <div style="font-size:12.5px;color:var(--text-muted);margin-top:10px;">
-        Разбивка сходится с итогом: ${fmt(a.sup.actsCount)} + ${fmt(a.proc.actsCount)}${hasDav ? ' + ' + fmt(a.dav.actsCount) : ''} = <b>${fmt(a.totalActs)}</b> актов, ${fmt(a.sup.contractors)} + ${fmt(a.proc.contractors)}${hasDav ? ' + ' + fmt(a.dav.contractors) : ''} = <b>${fmt(a.contractorsTotal)}</b> контрагентов. Выездной контроль — это <b>часть</b> актов по переработчикам, а не дополнение к ним: он уже учтён в строке «Актов — переработчики».
+        ${a.warnings?.length ? 'Проверка разбивки: ' : 'Разбивка сходится с итогом: '}${fmt(a.sup.actsCount)} + ${fmt(a.proc.actsCount)}${hasDav ? ' + ' + fmt(a.dav.actsCount) : ''} ${a.sup.actsCount+a.proc.actsCount+a.dav.actsCount===a.totalActs?'=':'≠'} <b>${fmt(a.totalActs)}</b> актов, ${fmt(a.sup.contractors)} + ${fmt(a.proc.contractors)}${hasDav ? ' + ' + fmt(a.dav.contractors) : ''} = <b>${fmt(a.contractorsTotal)}</b> контрагентов. Выездной контроль — это <b>часть</b> актов по переработчикам, а не дополнение к ним: он уже учтён в строке «Актов — переработчики».
       </div>
     </div>
 
@@ -9380,17 +9390,17 @@ const vhDateKey = d => d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padSta
 
 const initVhSvodFromAnalytics = (a) => {
   if (!a || !a.rawList) { vhSvodData = null; return; }
-  const curBySide = { sup: {}, proc: {} };
+  const curBySide = { sup: {}, proc: {}, dav: {}, unknown: {} };
   a.rawList.forEach(r => {
     if (!r.mass) return;
-    const side = r.type === 'Переработчик' ? 'proc' : 'sup';
+    const side = r.type === 'Переработчик' ? 'proc' : r.type === 'Давалец' ? 'dav' : r.type === 'Поставщик' ? 'sup' : 'unknown';
     curBySide[side][r.name] = (curBySide[side][r.name] || 0) + r.mass;
   });
   const fD = d => d ? `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}` : '';
   const cs = vhDateKey(a.minD), ce = vhDateKey(a.maxD);
   vhSvodData = {
     curBySide,
-    curTotal: { sup: a.sup.mass, proc: a.proc.mass },
+    curTotal: { sup: a.sup.mass, proc: a.proc.mass, dav: a.dav.mass },
     curStart: cs, curEnd: ce,
     curLabel: (a.minD && a.maxD) ? (cs === ce ? fD(a.minD) : `${fD(a.minD)} – ${fD(a.maxD)}`) : (vhCurrentFileName || 'текущий файл'),
     archiveRows: [], files: [], mode: 'file',
@@ -9471,12 +9481,12 @@ const renderVhSvod = () => {
       if (!r.dt) return;
       const pk = periodKey(vhDateKey(r.dt), vhSvodPeriod);
       if (pk.sort >= curStartSort) return;
-      if (!buckets[pk.key]) buckets[pk.key] = { label: pk.label, sort: pk.sort, sup: {}, proc: {} };
-      const side = r.type === 'Переработчик' ? 'proc' : 'sup';
+      if (!buckets[pk.key]) buckets[pk.key] = { label: pk.label, sort: pk.sort, sup: {}, proc: {}, dav: {}, unknown: {} };
+      const side = r.type === 'Переработчик' ? 'proc' : r.type === 'Давалец' ? 'dav' : r.type === 'Поставщик' ? 'sup' : 'unknown';
       buckets[pk.key][side][r.name] = (buckets[pk.key][side][r.name] || 0) + r.mass;
     });
     const sorted = Object.values(buckets).sort((a, b) => a.sort - b.sort);
-    if (sorted.length) { const last = sorted[sorted.length - 1]; prevBySide = { sup: last.sup, proc: last.proc }; prevLabel = last.label; }
+    if (sorted.length) { const last = sorted[sorted.length - 1]; prevBySide = { sup: last.sup, proc: last.proc, dav: last.dav, unknown: last.unknown }; prevLabel = last.label; }
   }
 
   if (!prevBySide) {
@@ -9548,11 +9558,13 @@ const renderVhSvod = () => {
       <div style="font-size:12px;color:var(--text-muted);margin:10px 2px 0;">${srcLine} · сравнение: <b>${esc(prevLabel)}</b> → <b>${esc(vhSvodData.curLabel)}</b></div>
       ${sideBlock('sup', '📦 Поставщики СиМ', C.blue)}
       ${sideBlock('proc', '🏭 Переработчики', C.orange)}
+      ${sideBlock('dav', 'Давальцы', C.purple)}
+      ${sideBlock('unknown', 'Тип не указан', C.mid)}
     `;
   });
   bindVhSvodControls();
 
-  ['sup', 'proc'].forEach(sideKey => {
+  ['sup', 'proc', 'dav', 'unknown'].forEach(sideKey => {
     const cur = vhSvodData.curBySide[sideKey] || {};
     const prev = prevBySide[sideKey] || {};
     // Те же объединения по каноническому ключу, что и в таблице выше,
@@ -9568,7 +9580,7 @@ const renderVhSvod = () => {
     if (!names.length) return;
     const el = document.getElementById(`vhsvod_${sideKey}`);
     if (!el) return;
-    const color = sideKey === 'sup' ? C.blue : C.orange;
+    const color = sideKey === 'sup' ? C.blue : sideKey === 'proc' ? C.orange : sideKey === 'dav' ? C.purple : C.mid;
     const ch = new Chart(el.getContext('2d'), {
       type: 'bar',
       data: {
@@ -9661,6 +9673,7 @@ const runVhComparison = async () => {
 };
 
 const renderVhComparison = (ds) => {
+  const hasDav = ds.some(d=>d.a.dav.actsCount>0);
   vhCmpCharts.forEach(c => { try { c.destroy(); } catch (e) {} });
   vhCmpCharts.length = 0;
   const mkC = (id, cfg) => mkVh(id, cfg, vhCmpCharts);
@@ -9680,7 +9693,7 @@ const renderVhComparison = (ds) => {
     <div class="cmp-kpi-grid">
       ${cmpKpiCard('Актов ВХ (уник. №)', ds.map(d => ({ name: d.period || d.name, val: fmt(d.a.totalActs) + ' шт' })))}
       ${cmpKpiCard('Масса несоответствий', ds.map(d => ({ name: d.period || d.name, val: fmtT(d.a.totalMass) })))}
-      ${cmpKpiCard('СиМ / переработчики (акты)', ds.map(d => ({ name: d.period || d.name, val: `${fmt(d.a.sup.actsCount)} / ${fmt(d.a.proc.actsCount)}` })))}
+      ${cmpKpiCard(hasDav?'СиМ / переработчики / давальцы (акты)':'СиМ / переработчики (акты)', ds.map(d => ({ name: d.period || d.name, val: `${fmt(d.a.sup.actsCount)} / ${fmt(d.a.proc.actsCount)}${hasDav?' / '+fmt(d.a.dav.actsCount):''}` })))}
     </div>
 
     <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:8px 0 20px;">
@@ -9724,12 +9737,12 @@ const renderVhComparison = (ds) => {
 
     <div class="pdf-section">
       ${sectionHead(1, 'Акты ВХ — сравнение', VH_TEAL)}
-      ${cardHTML('Количество актов по периодам (СиМ / переработчики)', `<div class="chart-box" style="height:320px;"><canvas id="vcmp_acts"></canvas></div>`, VH_TEAL, true)}
+      ${cardHTML(hasDav?'Количество актов по периодам (СиМ / переработчики / давальцы)':'Количество актов по периодам (СиМ / переработчики)', `<div class="chart-box" style="height:320px;"><canvas id="vcmp_acts"></canvas></div>`, VH_TEAL, true)}
     </div>
 
     <div class="pdf-section">
       ${sectionHead(2, 'Масса несоответствий — сравнение (кг)', C.orange)}
-      ${cardHTML('Масса по периодам (СиМ / переработчики)', `<div class="chart-box" style="height:320px;"><canvas id="vcmp_mass"></canvas></div>`, C.orange, true)}
+      ${cardHTML(hasDav?'Масса по периодам (СиМ / переработчики / давальцы)':'Масса по периодам (СиМ / переработчики)', `<div class="chart-box" style="height:320px;"><canvas id="vcmp_mass"></canvas></div>`, C.orange, true)}
     </div>
 
     <div class="pdf-section">
@@ -9804,17 +9817,19 @@ const renderVhComparison = (ds) => {
   mkC('vcmp_acts', baseCfg(shortLabels, [
     { label: 'Поставщики СиМ', data: ds.map(d => d.a.sup.actsCount), backgroundColor: C.blue, borderRadius: 4 },
     { label: 'Переработчики', data: ds.map(d => d.a.proc.actsCount), backgroundColor: C.orange, borderRadius: 4 },
+    ...(hasDav?[{label:'Давальцы',data:ds.map(d=>d.a.dav.actsCount),backgroundColor:C.purple,borderRadius:4}]:[]),
   ], 'акт(ов)', true));
 
   // 2. Масса (stacked)
   mkC('vcmp_mass', baseCfg(shortLabels, [
     { label: 'Поставщики СиМ', data: ds.map(d => Math.round(d.a.sup.mass)), backgroundColor: C.blue, borderRadius: 4 },
     { label: 'Переработчики', data: ds.map(d => Math.round(d.a.proc.mass)), backgroundColor: C.orange, borderRadius: 4 },
+    ...(hasDav?[{label:'Давальцы',data:ds.map(d=>d.a.dav.mass),backgroundColor:C.purple,borderRadius:4}]:[]),
   ], 'кг', true));
 
   // 3. Топ-8 контрагентов (grouped horizontal)
   const allContr = {};
-  ds.forEach(d => { d.a.sup.byNameMass.forEach(x => { allContr[x.name] = (allContr[x.name] || 0) + x.mass; }); d.a.proc.byNameMass.forEach(x => { allContr[x.name] = (allContr[x.name] || 0) + x.mass; }); });
+  ds.forEach(d => { d.a.sup.byNameMass.forEach(x => { allContr[x.name] = (allContr[x.name] || 0) + x.mass; }); d.a.proc.byNameMass.forEach(x => { allContr[x.name] = (allContr[x.name] || 0) + x.mass; }); d.a.dav.byNameMass.forEach(x=>{allContr[x.name]=(allContr[x.name]||0)+x.mass;}); });
   const topContr = Object.entries(allContr).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k]) => k);
   if (topContr.length) {
     const cfg = grpCfg(topContr.map(n => vhShort(n, 26)), topContr, 'кг');
@@ -9823,21 +9838,22 @@ const renderVhComparison = (ds) => {
       const map = {};
       d.a.sup.byNameMass.forEach(x => { map[x.name] = (map[x.name] || 0) + x.mass; });
       d.a.proc.byNameMass.forEach(x => { map[x.name] = (map[x.name] || 0) + x.mass; });
+      d.a.dav.byNameMass.forEach(x=>{map[x.name]=(map[x.name]||0)+x.mass;});
       set.data = topContr.map(n => Math.round(map[n] || 0));
     });
     mkC('vcmp_contr', cfg);
   }
 
   // 4. Критичность (stacked по периодам, акты)
-  const critKeys = VH_CRIT_ORDER.filter(c => ds.some(d => (d.a.sup.critData.find(x => x.name === c) || d.a.proc.critData.find(x => x.name === c))));
-  const critOf = (d, c) => ((d.a.sup.critData.find(x => x.name === c) || {}).count || 0) + ((d.a.proc.critData.find(x => x.name === c) || {}).count || 0);
+  const critKeys = VH_CRIT_ORDER.filter(c => ds.some(d => d.a.critData.some(x=>x.name===c)));
+  const critOf = (d,c) => d.a.critData.find(x=>x.name===c)?.count || 0;
   mkC('vcmp_crit', baseCfg(shortLabels,
     critKeys.map(c => ({ label: c, data: ds.map(d => critOf(d, c)), backgroundColor: VH_CRIT_COLORS[c] || C.mid, borderRadius: 3 })),
     'акт(ов)', true));
 
   // 5. Топ-8 видов несоответствий (grouped horizontal, масса)
   const allDefs = {};
-  ds.forEach(d => { d.a.sup.byDefectMass.forEach(x => { allDefs[x.full] = (allDefs[x.full] || 0) + x.mass; }); d.a.proc.byDefectMass.forEach(x => { allDefs[x.full] = (allDefs[x.full] || 0) + x.mass; }); });
+  ds.forEach(d => { d.a.sup.byDefectMass.forEach(x => { allDefs[x.full] = (allDefs[x.full] || 0) + x.mass; }); d.a.proc.byDefectMass.forEach(x => { allDefs[x.full] = (allDefs[x.full] || 0) + x.mass; }); d.a.dav.byDefectMass.forEach(x=>{allDefs[x.full]=(allDefs[x.full]||0)+x.mass;}); });
   const topDefs = Object.entries(allDefs).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k]) => k);
   if (topDefs.length) {
     const cfg = grpCfg(topDefs.map(n => vhShort(n, 40)), topDefs, 'кг');
@@ -9846,6 +9862,7 @@ const renderVhComparison = (ds) => {
       const map = {};
       d.a.sup.byDefectMass.forEach(x => { map[x.full] = (map[x.full] || 0) + x.mass; });
       d.a.proc.byDefectMass.forEach(x => { map[x.full] = (map[x.full] || 0) + x.mass; });
+      d.a.dav.byDefectMass.forEach(x=>{map[x.full]=(map[x.full]||0)+x.mass;});
       set.data = topDefs.map(n => Math.round(map[n] || 0));
     });
     mkC('vcmp_def', cfg);
