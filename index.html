@@ -3382,14 +3382,14 @@ const renderAllCharts = (D) => {
 // ─────────────────────────────────────────────────────────────────────────
 // PDF EXPORT — section-by-section, no cropping
 // ─────────────────────────────────────────────────────────────────────────
-const exportPDF = async (asPptx = false) => {
+const exportPDF = async () => {
   if (!analytics) return;
   const btn = document.getElementById('btnPDF');
   const msg = document.getElementById('pdfMsg');
   const msgText = document.getElementById('pdfMsgText');
   btn.disabled = true;
   msg.style.display = '';
-  msgText.textContent = asPptx ? 'Готовим PowerPoint…' : 'Готовим PDF…';
+  msgText.textContent = 'Готовим PDF…';
 
   try {
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -3400,7 +3400,7 @@ const exportPDF = async (asPptx = false) => {
     if (!sections.length) throw new Error('Нет данных для экспорта');
 
     const baseName = (currentFileName || 'Отчет_качества').replace(/\.xlsx?$/i, '');
-    await renderSectionsToPDF(sections, baseName + '_аналитика.pdf', msgText, asPptx);
+    await renderSectionsToPDF(sections, baseName + '_аналитика.pdf', msgText);
   } catch (e) {
     console.error(e);
     showError('Ошибка экспорта PDF: ' + e.message);
@@ -3734,29 +3734,7 @@ const pdfSplitRows = (cap, availCss) => {
 };
 
 // Сборка PDF
-
-const pptNativeChart = (slide, chart, a, range) => {
-  const cfg=chart.config, opt=cfg.options||{}, data=chart.data;
-  const from=range?range[0]:0, to=range?range[1]:data.labels.length;
-  const labels=data.labels.slice(from,to).map(v=>Array.isArray(v)?v.join(' '):String(v??''));
-  const color=(v,f='1769AA')=>typeof v==='string' && /^#[0-9a-f]{6}$/i.test(v)?v.slice(1):f;
-  const types={bar:'bar',line:'line',pie:'pie',doughnut:'doughnut'};
-  const series=data.datasets.map((d,i)=>({name:d.label||'Ряд '+(i+1),labels,values:d.data.slice(from,to).map(v=>v==null?null:Number(typeof v==='object'?v[opt.indexAxis==='y'?'x':'y']:v))}));
-  // General suppresses a dangling decimal separator for mixed integer/fractional values.
-  const numberFormat=series.every(d=>d.values.every(v=>v==null||Number.isInteger(v)))?'#,##0':'General';
-  const colors=data.datasets.map(d=>color(d.borderColor||d.backgroundColor));
-  const circular=['pie','doughnut'].includes(cfg.type);
-  const pointColors=Array.isArray(data.datasets[0]?.backgroundColor)?data.datasets[0].backgroundColor.slice(from,to).map(v=>color(v)):null;
-  const options={x:a.x/96,y:a.y/96,w:a.w/96,h:a.h/96,showTitle:false,showLegend:opt.plugins?.legend?.display!==false&&(circular||series.length>1),legendPos:'b',legendFontSize:10,catAxisLabelFontSize:10,valAxisLabelFontSize:10,showValue:opt.plugins?.datalabels?.display!==false,dataLabelPosition:circular?'bestFit':'outEnd',dataLabelFormatCode:numberFormat,dataLabelFormat:numberFormat,valAxisNumFmt:numberFormat,dataLabelColor:'26323F',dataLabelPosition:circular?'bestFit':'outEnd',dataLabelFontSize:10,chartColors:circular&&pointColors?pointColors:colors,showCatName:false,showPercent:circular,barDir:opt.indexAxis==='y'?'bar':'col',barGrouping:Object.values(opt.scales||{}).some(v=>v.stacked)?'stacked':'clustered',showCatName:false,showBorder:false,showMarker:true,holeSize:55};
-  if(cfg.type==='bar'&&series.length===1&&pointColors) {options.chartColors=pointColors;options.varyColors=true;}
-  const mixed=data.datasets.some(d=>d.type&&d.type!==cfg.type);
-  if(mixed){
-    const groups=data.datasets.map((d,i)=>({type:types[d.type||cfg.type],data:[series[i]],options:{chartColors:[colors[i]],dataLabelFormatCode:series[i].values.every(v=>v==null||Number.isInteger(v))?'#,##0':'General',secondaryValAxis:!!(d.yAxisID&&d.yAxisID!=='y'),secondaryCatAxis:!!(d.yAxisID&&d.yAxisID!=='y')}}));
-    slide.addChart(groups,options);
-  } else slide.addChart(types[cfg.type],series,options);
-};
-
-const renderSectionsToPDF = async (sections, fileName, msgText, asPptx = false) => {
+const renderSectionsToPDF = async (sections, fileName, msgText) => {
   const { jsPDF } = window.jspdf;
   const { W, H, S, X } = PDFS;
   const CW = W - X * 2;
@@ -3796,18 +3774,14 @@ const renderSectionsToPDF = async (sections, fileName, msgText, asPptx = false) 
       }
     });
 
-    const pdf = asPptx ? null : new jsPDF({ orientation: 'landscape', unit: 'mm', format: [PDFS.mmW, PDFS.mmH], compress: true });
-    const pptx = asPptx ? new PptxGenJS() : null;
-    if (pptx) { pptx.layout = 'LAYOUT_WIDE'; }
+    const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [PDFS.mmW, PDFS.mmH], compress: true });
     const page = document.createElement('canvas');
     page.width = Math.round(W * S); page.height = Math.round(H * S);
     const ctx = page.getContext('2d');
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     let pageNo = 0, firstPage = true;
-    let nativeObjects = [];
 
     const emit = () => {
-      if (pptx) { const slide=pptx.addSlide(); slide.addImage({data: page.toDataURL('image/png'), x:0, y:0, w:13.3333333333, h:7.5}); nativeObjects.forEach(fn=>fn(slide)); nativeObjects=[]; firstPage = false; return; }
       if (!firstPage) pdf.addPage([PDFS.mmW, PDFS.mmH], 'landscape');
       firstPage = false;
       pdf.addImage(page.toDataURL('image/png'), 'PNG', 0, 0, PDFS.mmW, PDFS.mmH, undefined, 'SLOW');
@@ -3870,7 +3844,7 @@ const renderSectionsToPDF = async (sections, fileName, msgText, asPptx = false) 
       const foot = 'Отчёт по качеству • ' + kind + (period ? ' • ' + period : '');
       const ff = pdfFitText(ctx, foot, CW - 80, 1, [11, 10, 9], 600);
       ctx.fillText(ff.lines[0] || '', X, H - 15);
-
+      ctx.textAlign = 'right'; ctx.font = `700 11px ${PDFS.font}`; ctx.fillText(String(pageNo), W - X, H - 15);
       ctx.textAlign = 'left'; ctx.textBaseline = 'top';
       return { x: X, y: PDFS.TOP, w: CW, h: PDFS.BOTTOM - PDFS.TOP };
     };
@@ -3911,7 +3885,6 @@ const renderSectionsToPDF = async (sections, fileName, msgText, asPptx = false) 
       return { x: b.x, y: b.y + used, w: b.w, h: b.h - used };
     };
     const drawChartIn = async (item, a, range) => {
-      if (pptx && ['bar','line','pie','doughnut'].includes(item.chart.config.type) && item.chart.data.labels?.length) { nativeObjects.push(slide=>pptNativeChart(slide,item.chart,a,range)); return; }
       const r = await pdfRenderChart(item.chart, a.w, a.h, range);
       ctx.drawImage(r.canvas, a.x, a.y, Math.floor(a.w), Math.floor(a.h));
       r.done();
@@ -4032,7 +4005,7 @@ const renderSectionsToPDF = async (sections, fileName, msgText, asPptx = false) 
     }
 
     if (msgText) msgText.textContent = 'Сохраняем…';
-    if (pptx) await pptx.writeFile({fileName: fileName.replace(/\.pdf$/i, '.pptx')}); else pdf.save(fileName);
+    pdf.save(fileName);
   } finally {
     if (themeWasSwitched) {
       document.documentElement.setAttribute('data-theme', prevTheme);
@@ -4113,13 +4086,21 @@ document.getElementById('btnPDF').addEventListener('click', () => {
 // ─────────────────────────────────────────────────────────────────────────
 document.getElementById('btnPPTX').addEventListener('click', () => {
   const activeTab = document.querySelector('.nav-item.active')?.dataset.tab;
-  if (activeTab === 'q15') { if (window.q15ExportPdf) window.q15ExportPdf(true); return; }
-  if (activeTab === 'rec-report') return exportRecPDF(true);
-  if (activeTab === 'vh-report') return exportVhPDF(true);
-  if (activeTab === 'compare') return exportComparePDF(true);
-  if (activeTab === 'rec-compare') return exportRecComparePDF(true);
-  if (activeTab === 'vh-compare') return exportVhComparePDF(true);
-  return exportPDF(true);
+  let containerId, kind, fileBase;
+  if (activeTab === 'rec-report' && recAnalytics) {
+    containerId = 'tab-rec-report'; kind = 'Претензии'; fileBase = recCurrentFileName;
+  } else if (activeTab === 'vh-report' && vhAnalytics) {
+    containerId = 'tab-vh-report'; kind = 'Входной контроль'; fileBase = vhCurrentFileName;
+  } else if (activeTab === 'compare') {
+    containerId = 'compareContent'; kind = 'Сравнение АН';
+  } else if (activeTab === 'rec-compare') {
+    containerId = 'recCompareContent'; kind = 'Сравнение Претензии';
+  } else if (activeTab === 'vh-compare') {
+    containerId = 'vhCompareContent'; kind = 'Сравнение ВХ';
+  } else {
+    containerId = 'tab-report'; kind = 'Несоответствия (АН)'; fileBase = currentFileName;
+  }
+  exportPPTX(containerId, kind, fileBase);
 });
 
 // Брендовая палитра презентации
@@ -4452,10 +4433,10 @@ const updatePdfButtonVisibility = (name) => {
       fname.textContent = '';
     }
   } else if (name === 'q15') {
-    // 15-минутки — PDF и PowerPoint (слайды A4)
+    // 15-минутки — только PDF (слайды A4)
     const has = !!(window.q15HasData && window.q15HasData());
     btnPDF.style.display = has ? '' : 'none';
-    if (btnPPTX) btnPPTX.style.display = has ? '' : 'none';
+    if (btnPPTX) btnPPTX.style.display = 'none';
     fname.textContent = '';
   } else {
     // Архивы — кнопки не нужны
@@ -6936,12 +6917,9 @@ const renderRecDashboard = a => {
   if (!sel.length) {
     window.recPdfPeriod = '';
     recChartData = null; buildRecCharts(a);
-    dash.innerHTML = controls; bind();
-    if(document.querySelector('.nav-item.active')?.dataset.tab==='rec-report'){document.getElementById('btnPDF').style.display='none';document.getElementById('btnPPTX').style.display='none';}
-    return;
+    dash.innerHTML = controls; bind(); return;
   }
 
-  if(document.querySelector('.nav-item.active')?.dataset.tab==='rec-report') updatePdfButtonVisibility('rec-report');
   const per = M.perLabel(cur), perPrev = hasPrev ? M.perLabel(prev) : '';
   window.recPdfPeriod = `${per}${hasPrev ? ' / ' + prev + ' г.' : ''}`.replace(/^./, c => c.toUpperCase());
   const PER = `${M.label === 'год' ? '' : M.label + ' '}${cur}${hasPrev ? ' / ' + prev : ''} г.`; // «октябрь 2026 / 2025 г.»
@@ -7213,14 +7191,14 @@ recDz.addEventListener('drop', e => {
 recDz.addEventListener('dragover', e => e.preventDefault());
 
 // ── PDF export для модуля рекламаций (тот же алгоритм что и для АН — посекционно) ──
-const exportRecPDF = async (asPptx = false) => {
+const exportRecPDF = async () => {
   if (!recAnalytics) return;
   const btn = document.getElementById('btnPDF');
   const msg = document.getElementById('pdfMsg');
   const msgText = document.getElementById('pdfMsgText');
   btn.disabled = true;
   msg.style.display = '';
-  msgText.textContent = asPptx ? 'Готовим PowerPoint…' : 'Готовим PDF…';
+  msgText.textContent = 'Готовим PDF…';
 
   try {
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -7232,7 +7210,7 @@ const exportRecPDF = async (asPptx = false) => {
 
     const baseName = ('Претензии_' + String(window.recPdfPeriod || (recCurrentFileName || '').replace(/\.xlsx?$/i, ''))
       .replace(/\sг\./g, '').replace(/\s*\/\s*/g, '_vs_').replace(/\s+/g, '_').replace(/[^\wА-Яа-яЁё-]/g, '')).replace(/_+/g, '_');
-    await renderSectionsToPDF(sections, baseName + '.pdf', msgText, asPptx);
+    await renderSectionsToPDF(sections, baseName + '.pdf', msgText);
   } catch (e) {
     console.error(e);
     alert('Ошибка экспорта PDF: ' + e.message);
@@ -7243,20 +7221,20 @@ const exportRecPDF = async (asPptx = false) => {
 
 
 // ── PDF для сравнения АН ──
-const exportComparePDF = async (asPptx = false) => {
+const exportComparePDF = async () => {
   const btn = document.getElementById('btnPDF');
   const msg = document.getElementById('pdfMsg');
   const msgText = document.getElementById('pdfMsgText');
   btn.disabled = true;
   msg.style.display = '';
-  msgText.textContent = asPptx ? 'Готовим PowerPoint…' : 'Готовим PDF…';
+  msgText.textContent = 'Готовим PDF…';
   try {
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     await new Promise(r => setTimeout(r, 300));
     const cont = document.getElementById('compareContent');
     if (!cont || !cont.querySelector('canvas')) throw new Error('Нет данных сравнения АН для экспорта');
     // Берём весь контейнер целиком — renderSectionsToPDF сам разрежет по страницам
-    await renderSectionsToPDF([cont], 'Сравнение_АН.pdf', msgText, asPptx);
+    await renderSectionsToPDF([cont], 'Сравнение_АН.pdf', msgText);
   } catch (e) {
     console.error(e);
     showError('Ошибка экспорта PDF: ' + e.message);
@@ -7266,19 +7244,19 @@ const exportComparePDF = async (asPptx = false) => {
 };
 
 // ── PDF для сравнения Претензий ──
-const exportRecComparePDF = async (asPptx = false) => {
+const exportRecComparePDF = async () => {
   const btn = document.getElementById('btnPDF');
   const msg = document.getElementById('pdfMsg');
   const msgText = document.getElementById('pdfMsgText');
   btn.disabled = true;
   msg.style.display = '';
-  msgText.textContent = asPptx ? 'Готовим PowerPoint…' : 'Готовим PDF…';
+  msgText.textContent = 'Готовим PDF…';
   try {
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     await new Promise(r => setTimeout(r, 300));
     const cont = document.getElementById('recCompareContent');
     if (!cont || !cont.querySelector('canvas')) throw new Error('Нет данных сравнения Претензий для экспорта');
-    await renderSectionsToPDF([cont], 'Сравнение_Претензии.pdf', msgText, asPptx);
+    await renderSectionsToPDF([cont], 'Сравнение_Претензии.pdf', msgText);
   } catch (e) {
     console.error(e);
     showError('Ошибка экспорта PDF: ' + e.message);
@@ -7562,7 +7540,7 @@ const openRecArchiveFile = async (fn) => {
     recCurrentFileName = fn;
     recSelMonths = null;
     document.getElementById('recBusyZone').style.display = 'none';
-    updatePdfButtonVisibility('rec-report');
+    document.getElementById('btnPDF').style.display = '';
     const meta = recArchiveFiles.find(f => f.file === fn);
     document.getElementById('fname').textContent = '📎 ' + (meta?.name || fn);
     renderRecDashboard(a);
@@ -8032,7 +8010,7 @@ const vhCharts = [];      // графики отчёта «Акты ВХ»
 const vhCmpCharts = [];   // графики «Сравнение ВХ» — отдельно, чтобы не гасить отчёт
 
 const VH_TEAL = '#0d9488';
-const VH_TYPE_COLORS = { 'Поставщик': C.blue, 'Переработчик': C.orange, 'Давалец': C.purple, 'Не указано': C.mid };
+const VH_TYPE_COLORS = { 'Поставщик': C.blue, 'Переработчик': C.orange, 'Не указано': C.mid };
 
 const VH_CRIT_ORDER = ['В лом', 'Неустранимое', 'Малозначительное неустранимое', 'В работу с доработкой', 'В работу в штатном режиме', 'Устранимое', 'Малозначительное', 'Не указана'];
 const VH_CRIT_COLORS = {
@@ -8084,7 +8062,6 @@ const vhNormType = v => {
   const s = String(v == null ? '' : v).trim().toLowerCase();
   if (s.includes('переработ')) return 'Переработчик';
   if (s.includes('постав')) return 'Поставщик';
-  if (s.includes('давальч')) return 'Давалец';
   return 'Не указано';
 };
 
@@ -8274,7 +8251,7 @@ const buildVhAnalytics = wb => {
     onsiteRows: [], onsiteActs: new Set(), onsiteMass: 0, onsitePieces: 0, onsiteByName: {},
     actPlace: {},   // { №акта: {on,off,onM,offM,onQ,offQ} } — где проводился контроль
   });
-  const sup = mkSide(), proc = mkSide(), dav = mkSide();
+  const sup = mkSide(), proc = mkSide();
   const allActs = new Set();
   const critByActAll = {}, critMassAll = {};
   let totalMass = 0, totalPieces = 0, scrapMass = 0;
@@ -8317,11 +8294,11 @@ const buildVhAnalytics = wb => {
       if (!maxD || d > maxD) maxD = d;
       dayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       monKey = dayKey.slice(0, 7);
-      if (!byDate[dayKey]) byDate[dayKey] = { sup: 0, proc: 0, dav: 0 };
-      if (!byMonthRaw[monKey]) byMonthRaw[monKey] = { key: monKey, label: `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`, supMass: 0, procMass: 0, davMass: 0, supActs: new Set(), procActs: new Set(), davActs: new Set() };
+      if (!byDate[dayKey]) byDate[dayKey] = { sup: 0, proc: 0 };
+      if (!byMonthRaw[monKey]) byMonthRaw[monKey] = { key: monKey, label: `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`, supMass: 0, procMass: 0, supActs: new Set(), procActs: new Set() };
     }
 
-    const side = type === 'Переработчик' ? proc : (type === 'Поставщик' ? sup : (type === 'Давалец' ? dav : null));
+    const side = type === 'Переработчик' ? proc : (type === 'Поставщик' ? sup : null);
     if (side) {
       side.acts.add(num);
       side.rowsCount++; side.mass += m; side.pieces += pcs;
@@ -8369,10 +8346,9 @@ const buildVhAnalytics = wb => {
       }
 
       if (dayKey) {
-        byDate[dayKey][side === dav ? 'dav' : side === proc ? 'proc' : 'sup'] += m;
+        byDate[dayKey][side === proc ? 'proc' : 'sup'] += m;
         const mo = byMonthRaw[monKey];
         if (side === proc) { mo.procMass += m; mo.procActs.add(num); }
-        else if (side === dav) { mo.davMass += m; mo.davActs.add(num); }
         else { mo.supMass += m; mo.supActs.add(num); }
       }
     }
@@ -8461,20 +8437,11 @@ const buildVhAnalytics = wb => {
 
   const supF = finalizeSide(sup);
   const procF = finalizeSide(proc);
-  const davF = finalizeSide(dav);
 
   const critDataAll = vhCritFromActs(critByActAll);
-  const warnings=[];
-  const unknown=rawList.filter(r=>!['Поставщик','Переработчик','Давалец'].includes(r.type));
-  if(unknown.length) warnings.push('Не определён тип контрагента: '+unknown.length+' позиций, '+unknown.reduce((s,r)=>s+r.mass,0).toFixed(2)+' кг. Эти позиции входят в общий итог, но не в разбивку по трём категориям.');
-  if(supF.actsCount+procF.actsCount+davF.actsCount!==allActs.size) warnings.push('Сумма актов по категориям отличается от количества уникальных актов. Проверьте типы и повторяющиеся номера между категориями.');
-  if(Math.abs(supF.mass+procF.mass+davF.mass-totalMass)>0.00001) warnings.push('Масса по категориям не совпадает с общей массой.');
-  const seen=new Set(); let duplicates=0; rawList.forEach(r=>{const k=JSON.stringify([r.num,r.dateStr,r.type,r.name,r.nomen,r.group,r.mass,r.pieces,r.def,r.crit,r.desc]); if(seen.has(k)) duplicates++; seen.add(k);});
-  if(duplicates) warnings.push('Возможные повторяющиеся позиции: '+duplicates+'. Автоматически не удалены.');
-  if(rawList.some(r=>!r.dt)) warnings.push('Есть позиции без корректной даты: они не входят в динамику по датам.');
 
   const byMonth = Object.values(byMonthRaw).sort((a, b) => a.key.localeCompare(b.key))
-    .map(mo => ({ key: mo.key, label: mo.label, supMass: mo.supMass, procMass: mo.procMass, davMass: mo.davMass, supActs: mo.supActs.size, procActs: mo.procActs.size, davActs: mo.davActs.size }));
+    .map(mo => ({ key: mo.key, label: mo.label, supMass: mo.supMass, procMass: mo.procMass, supActs: mo.supActs.size, procActs: mo.procActs.size }));
 
   let periodLabel = '', isWeekFile = false, spanDays = 0;
   if (minD && maxD) {
@@ -8484,11 +8451,11 @@ const buildVhAnalytics = wb => {
   }
 
   return {
-    warnings, rowsCount: rawList.length,
+    rowsCount: rawList.length,
     totalActs: allActs.size, totalMass, totalPieces, scrapMass,
-    contractorsTotal: supF.contractors + procF.contractors + davF.contractors,
+    contractorsTotal: supF.contractors + procF.contractors,
     critData: critDataAll, critMass: critMassAll,
-    sup: supF, proc: procF, dav: davF,
+    sup: supF, proc: procF,
     byMonth, byDate, minD, maxD, periodLabel, isWeekFile,
     rawList,
   };
@@ -8605,13 +8572,13 @@ const vhSideSectionHTML = (s, pfx, num, title, color, isProc) => {
   const nomenN = Math.min(s.byNomen.length, 10);
   const groupsN = Math.min(s.byGroup.length, 12);
   const ndH = Math.max(280, s.nameDefect.names.length * 56 + 80);
-  const contractorWord = isProc === 'dav' ? 'давальцам' : (isProc ? 'переработчик(ам)' : 'поставщик(ам)');
+  const contractorWord = isProc ? 'переработчик(ам)' : 'поставщик(ам)';
   return `
     <div class="pdf-section">
       ${sectionHead(num, title, color, `${fmt(s.actsCount)} акт(ов) по ${fmt(s.contractors)} ${contractorWord} · ${fmtT(s.mass)} · ${fmt(s.pieces)} шт забраковано`)}
       <div class="kpi-grid" style="margin-bottom:16px;">
         <div class="kpi"><div class="kpi-label">Актов (уник. №)</div><div class="kpi-value" style="color:${color};">${fmt(s.actsCount)}</div><div class="kpi-unit">${fmt(s.rowsCount)} позиций</div></div>
-        <div class="kpi"><div class="kpi-label">${isProc === 'dav' ? 'Давальцев' : isProc ? 'Переработчиков' : 'Поставщиков'}</div><div class="kpi-value" style="color:${CT.navy};">${fmt(s.contractors)}</div><div class="kpi-unit">контрагентов</div></div>
+        <div class="kpi"><div class="kpi-label">${isProc ? 'Переработчиков' : 'Поставщиков'}</div><div class="kpi-value" style="color:${CT.navy};">${fmt(s.contractors)}</div><div class="kpi-unit">контрагентов</div></div>
         <div class="kpi"><div class="kpi-label">Масса НСП</div><div class="kpi-value" style="color:${C.orange};">${fmtT(s.mass)}</div><div class="kpi-unit">${fmt(s.mass)} кг</div></div>
         <div class="kpi"><div class="kpi-label">Забраковано</div><div class="kpi-value" style="color:${C.teal};">${fmt(s.pieces)}</div><div class="kpi-unit">шт (позиции)</div></div>
       </div>
@@ -8620,15 +8587,15 @@ const vhSideSectionHTML = (s, pfx, num, title, color, isProc) => {
 
       ${cardHTML('Виды несоответствий: масса, кг (актов)', `<div class="chart-box" style="height:${Math.max(280, Math.min(s.byDefectMass.length, 12) * 40 + 60)}px;"><canvas id="${pfx}_defTypes"></canvas></div>`, C.blue, true)}
 
-      ${cardHTML('Масса несоответствий по ' + (isProc === 'dav' ? 'давальцам' : isProc ? 'переработчикам' : 'поставщикам') + ' (кг)', `<div class="chart-box" style="height:${Math.max(260, namesCnt * 34 + 60)}px;"><canvas id="${pfx}_massByName"></canvas></div>`, C.orange, true)}
+      ${cardHTML('Масса несоответствий по ' + (isProc ? 'переработчикам' : 'поставщикам') + ' (кг)', `<div class="chart-box" style="height:${Math.max(260, namesCnt * 34 + 60)}px;"><canvas id="${pfx}_massByName"></canvas></div>`, C.orange, true)}
 
       <div class="grid-2" style="margin-top:16px;">
-        ${cardHTML('Количество актов по ' + (isProc === 'dav' ? 'давальцам' : isProc ? 'переработчикам' : 'поставщикам') + ' (уник. №)', `<div class="chart-box" style="height:${Math.max(260, nActs * 34 + 60)}px;"><canvas id="${pfx}_actsByName"></canvas></div>`, C.sky)}
+        ${cardHTML('Количество актов по ' + (isProc ? 'переработчикам' : 'поставщикам') + ' (уник. №)', `<div class="chart-box" style="height:${Math.max(260, nActs * 34 + 60)}px;"><canvas id="${pfx}_actsByName"></canvas></div>`, C.sky)}
         ${cardHTML('Топ-' + topActsN + ' актов по массе (кг)', `<div class="chart-box" style="height:${Math.max(260, topActsN * 34 + 60)}px;"><canvas id="${pfx}_topActs"></canvas></div>`, color)}
       </div>
 
       <div style="margin-top:16px;">
-        ${cardHTML((isProc === 'dav' ? 'Давалец' : isProc ? 'Переработчик' : 'Поставщик') + ' × вид несоответствия (масса, кг)', `<div class="chart-box" style="height:${ndH}px;"><canvas id="${pfx}_nameDefect"></canvas></div>`, C.purple, true)}
+        ${cardHTML((isProc ? 'Переработчик' : 'Поставщик') + ' × вид несоответствия (масса, кг)', `<div class="chart-box" style="height:${ndH}px;"><canvas id="${pfx}_nameDefect"></canvas></div>`, C.purple, true)}
       </div>
 
       <div class="grid-2" style="margin-top:16px;">
@@ -8791,22 +8758,20 @@ const renderVhDashboard = a => {
 
   const hasSup = a.sup.actsCount > 0;
   const hasProc = a.proc.actsCount > 0;
-  const hasDav = a.dav.actsCount > 0;
   const hasBoth = hasSup && hasProc;
-  const topAll = [...a.sup.byNameMass.map(x => ({ ...x, type: 'Поставщик' })), ...a.proc.byNameMass.map(x => ({ ...x, type: 'Переработчик' })), ...a.dav.byNameMass.map(x => ({ ...x, type: 'Давалец' }))]
+  const topAll = [...a.sup.byNameMass.map(x => ({ ...x, type: 'Поставщик' })), ...a.proc.byNameMass.map(x => ({ ...x, type: 'Переработчик' }))]
     .sort((x, y) => y.mass - x.mass);
   const leader = topAll[0];
 
   // Динамика: неделя/один месяц — по дням; несколько месяцев — по месяцам
   const dayKeys = Object.keys(a.byDate).sort();
   const multiMonth = !a.isWeekFile && a.byMonth.length > 1;
-  let dynLabels = [], dynSup = [], dynProc = [], dynDav = [], dynUnit = 'кг', dynTitle = '';
+  let dynLabels = [], dynSup = [], dynProc = [], dynUnit = 'кг', dynTitle = '';
   if (dayKeys.length) {
     if (multiMonth) {
       dynLabels = a.byMonth.map(m => m.label);
       dynSup = a.byMonth.map(m => +(m.supMass / 1000).toFixed(2));
       dynProc = a.byMonth.map(m => +(m.procMass / 1000).toFixed(2));
-      dynDav = a.byMonth.map(m => +(m.davMass / 1000).toFixed(2));
       dynUnit = 'т';
       dynTitle = 'Масса несоответствий по месяцам (т)';
     } else {
@@ -8819,7 +8784,6 @@ const renderVhDashboard = a => {
         dynLabels.push(key.slice(8, 10) + '.' + key.slice(5, 7));
         dynSup.push(Math.round((a.byDate[key] || {}).sup || 0));
         dynProc.push(Math.round((a.byDate[key] || {}).proc || 0));
-        dynDav.push(Math.round((a.byDate[key] || {}).dav || 0));
       }
       dynTitle = 'Масса несоответствий по датам контроля (кг)';
     }
@@ -8886,14 +8850,14 @@ const renderVhDashboard = a => {
           <span class="exec-icon">📥</span>
           <div>
             <div class="exec-title">Входной контроль — сводка для руководства</div>
-            <div class="exec-sub">Поставщики СиМ и переработчики${hasDav ? ', давальцы' : ''}${a.periodLabel ? ' · период: ' + esc(a.periodLabel) : ''}</div>
+            <div class="exec-sub">Поставщики СиМ и переработчики${a.periodLabel ? ' · период: ' + esc(a.periodLabel) : ''}</div>
           </div>
         </div>
         <div class="exec-grid">
           <div class="exec-card" style="--accent:${VH_TEAL};">
             <div class="exec-card-label">Актов ВХ (уник. №)</div>
             <div class="exec-card-value">${fmt(a.totalActs)}</div>
-            <div class="exec-trend" style="color:${C.mid};">СиМ — ${fmt(a.sup.actsCount)} · переработчики — ${fmt(a.proc.actsCount)}${hasDav ? ' · давальцы — ' + fmt(a.dav.actsCount) : ''}</div>
+            <div class="exec-trend" style="color:${C.mid};">СиМ — ${fmt(a.sup.actsCount)} · переработчики — ${fmt(a.proc.actsCount)}</div>
           </div>
           <div class="exec-card" style="--accent:${C.orange};">
             <div class="exec-card-label">Масса несоответствий</div>
@@ -8915,26 +8879,24 @@ const renderVhDashboard = a => {
     </div>
 
     <div class="pdf-section">
-      ${a.warnings?.length?`<div class="card" style="border-left:4px solid ${C.orange};padding:12px;margin-bottom:12px;"><b>Контроль данных</b>${a.warnings.map(w=>`<div>${esc(w)}</div>`).join('')}</div>`:''}
       <div class="kpi-grid">
         <div class="kpi"><div class="kpi-label">Актов — СиМ</div><div class="kpi-value" style="color:${C.blue};">${fmt(a.sup.actsCount)}</div><div class="kpi-unit">по ${fmt(a.sup.contractors)} поставщикам</div></div>
         <div class="kpi"><div class="kpi-label">Масса — СиМ</div><div class="kpi-value" style="color:${C.blue};">${fmtT(a.sup.mass)}</div><div class="kpi-unit">${fmt(a.sup.mass)} кг</div></div>
         <div class="kpi"><div class="kpi-label">Актов — переработчики</div><div class="kpi-value" style="color:${C.orange};">${fmt(a.proc.actsCount)}</div><div class="kpi-unit">по ${fmt(a.proc.contractors)} контрагентам</div></div>
         <div class="kpi"><div class="kpi-label">Масса — переработчики</div><div class="kpi-value" style="color:${C.orange};">${fmtT(a.proc.mass)}</div><div class="kpi-unit">${fmt(a.proc.mass)} кг</div></div>
-        ${hasDav?`<div class="kpi"><div class="kpi-label">Актов — давальцы</div><div class="kpi-value" style="color:${C.purple};">${fmt(a.dav.actsCount)}</div></div><div class="kpi"><div class="kpi-label">Масса — давальцы</div><div class="kpi-value" style="color:${C.purple};">${fmtT(a.dav.mass)}</div><div class="kpi-unit">${fmt(a.dav.mass)} кг</div></div>`:''}
         <div class="kpi"><div class="kpi-label">Позиций в реестре</div><div class="kpi-value" style="color:${CT.navy};">${fmt(a.rowsCount)}</div><div class="kpi-unit">${fmt(a.totalPieces)} шт забраковано</div></div>
         <div class="kpi"><div class="kpi-label">Контрагентов</div><div class="kpi-value" style="color:${VH_TEAL};">${fmt(a.contractorsTotal)}</div><div class="kpi-unit">поставщики + переработчики</div></div>
       </div>
       <div style="font-size:12.5px;color:var(--text-muted);margin-top:10px;">
-        ${a.warnings?.length ? 'Проверка разбивки: ' : 'Разбивка сходится с итогом: '}${fmt(a.sup.actsCount)} + ${fmt(a.proc.actsCount)}${hasDav ? ' + ' + fmt(a.dav.actsCount) : ''} ${a.sup.actsCount+a.proc.actsCount+a.dav.actsCount===a.totalActs?'=':'≠'} <b>${fmt(a.totalActs)}</b> актов, ${fmt(a.sup.contractors)} + ${fmt(a.proc.contractors)}${hasDav ? ' + ' + fmt(a.dav.contractors) : ''} = <b>${fmt(a.contractorsTotal)}</b> контрагентов. Выездной контроль — это <b>часть</b> актов по переработчикам, а не дополнение к ним: он уже учтён в строке «Актов — переработчики».
+        Разбивка сходится с итогом: ${fmt(a.sup.actsCount)} + ${fmt(a.proc.actsCount)} = <b>${fmt(a.totalActs)}</b> актов, ${fmt(a.sup.contractors)} + ${fmt(a.proc.contractors)} = <b>${fmt(a.contractorsTotal)}</b> контрагентов. Выездной контроль — это <b>часть</b> актов по переработчикам, а не дополнение к ним: он уже учтён в строке «Актов — переработчики».
       </div>
     </div>
 
-    ${hasSup || hasProc || hasDav ? `
+    ${hasBoth || hasSup || hasProc ? `
     <div class="pdf-section">
-      ${sectionHead(1, hasDav ? 'Структура: поставщики СиМ, переработчики и давальцы' : 'Структура: поставщики СиМ vs переработчики', VH_TEAL, leader ? `Крупнейший контрагент по массе — ${esc(leader.name)} (${fmtT(leader.mass)}, ${fmtPct(leader.mass, a.totalMass)})` : '')}
+      ${sectionHead(1, 'Структура: поставщики СиМ vs переработчики', VH_TEAL, leader ? `Крупнейший контрагент по массе — ${esc(leader.name)} (${fmtT(leader.mass)}, ${fmtPct(leader.mass, a.totalMass)})` : '')}
       <div class="grid-2">
-        ${cardHTML(hasDav ? 'Масса несоответствий по типам контрагентов' : 'Масса несоответствий: СиМ vs переработчики', `<div class="chart-box" style="height:280px;"><canvas id="vh_typeDonut"></canvas></div>`, C.orange)}
+        ${cardHTML('Масса несоответствий: СиМ vs переработчики', `<div class="chart-box" style="height:280px;"><canvas id="vh_typeDonut"></canvas></div>`, C.orange)}
         ${cardHTML('Количество актов по типу контрагента (уник. №)', `<div class="chart-box" style="height:280px;"><canvas id="vh_typeActs"></canvas></div>`, C.blue)}
       </div>
     </div>` : ''}
@@ -8986,7 +8948,6 @@ const renderVhDashboard = a => {
 
     ${vhSideSectionHTML(a.sup, 'vhs', 5, 'Поставщики сырья и материалов (СиМ)', C.blue, false)}
     ${vhSideSectionHTML(a.proc, 'vhp', hasSup ? 6 : 5, 'Переработчики', C.orange, true)}
-    ${hasDav ? vhSideSectionHTML(a.dav, 'vhd', (hasSup ? 1 : 0) + (hasProc ? 1 : 0) + 5, 'Давальцы', C.purple, 'dav') : ''}
 
     <div class="pdf-section">
       <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:4px 0 8px;">
@@ -9037,19 +8998,18 @@ const renderVhDashboard = a => {
   dash.innerHTML = html;
 
   // ── Графики сводного блока ──
-  if (hasSup || hasProc || hasDav) {
+  if (hasSup || hasProc) {
     const typeItems = [];
     if (hasSup) typeItems.push({ name: 'Поставщики СиМ', value: Math.round(a.sup.mass), color: C.blue });
     if (hasProc) typeItems.push({ name: 'Переработчики', value: Math.round(a.proc.mass), color: C.orange });
-    if (hasDav) typeItems.push({ name: 'Давальческое сырьё', value: Math.round(a.dav.mass), color: C.purple });
     vhDonut('vh_typeDonut', typeItems, 'кг');
 
     mkVh('vh_typeActs', {
       type: 'bar',
       data: {
-        labels: [...(hasSup ? ['Поставщики СиМ'] : []), ...(hasProc ? ['Переработчики'] : []), ...(hasDav ? ['Давальческое сырьё'] : [])],
-        datasets: [{ data: [...(hasSup ? [a.sup.actsCount] : []), ...(hasProc ? [a.proc.actsCount] : []), ...(hasDav ? [a.dav.actsCount] : [])],
-          backgroundColor: [...(hasSup ? [C.blue] : []), ...(hasProc ? [C.orange] : []), ...(hasDav ? [C.purple] : [])], borderRadius: 8, maxBarThickness: 90 }],
+        labels: [...(hasSup ? ['Поставщики СиМ'] : []), ...(hasProc ? ['Переработчики'] : [])],
+        datasets: [{ data: [...(hasSup ? [a.sup.actsCount] : []), ...(hasProc ? [a.proc.actsCount] : [])],
+          backgroundColor: [...(hasSup ? [C.blue] : []), ...(hasProc ? [C.orange] : [])], borderRadius: 8, maxBarThickness: 90 }],
       },
       options: {
         responsive: true, maintainAspectRatio: false,
@@ -9072,7 +9032,7 @@ const renderVhDashboard = a => {
     const totalLabel = {
       display: true, anchor: 'end', align: 'top', offset: 2, clamp: true,
       rotation: rot, color: '#26323f', font: { size: 9.5, weight: 'bold' },
-      formatter: (v, ctx) => { const i = ctx.dataIndex; const t = (dynSup[i] || 0) + (dynProc[i] || 0) + (dynDav[i] || 0); return t > 0 ? fmt(t) : ''; },
+      formatter: (v, ctx) => { const i = ctx.dataIndex; const t = (dynSup[i] || 0) + (dynProc[i] || 0); return t > 0 ? fmt(t) : ''; },
     };
     const segLabel = {
       display: true, color: '#fff', anchor: 'center', align: 'center', font: { size: 11, weight: 'bold' },
@@ -9085,8 +9045,7 @@ const renderVhDashboard = a => {
         labels: dynLabels,
         datasets: [
           { label: 'Поставщики СиМ', data: dynSup, backgroundColor: C.blue, stack: 'd', borderRadius: 3, maxBarThickness: 46, datalabels: dayMode ? { display: false } : segLabel },
-          { label: 'Переработчики', data: dynProc, backgroundColor: C.orange, stack: 'd', borderRadius: 3, maxBarThickness: 46, datalabels: dayMode ? (hasDav ? { display: false } : totalLabel) : segLabel },
-          ...(hasDav ? [{ label: 'Давальцы', data: dynDav, backgroundColor: C.purple, stack: 'd', borderRadius: 3, maxBarThickness: 46, datalabels: dayMode ? totalLabel : segLabel }] : []),
+          { label: 'Переработчики', data: dynProc, backgroundColor: C.orange, stack: 'd', borderRadius: 3, maxBarThickness: 46, datalabels: dayMode ? totalLabel : segLabel },
         ],
       },
       options: {
@@ -9142,7 +9101,6 @@ const renderVhDashboard = a => {
 
   renderVhSideCharts(a.sup, 'vhs', C.blue, false);
   renderVhSideCharts(a.proc, 'vhp', C.orange, true);
-  if (hasDav) renderVhSideCharts(a.dav, 'vhd', C.purple, false);
 
   // % несоответствующей продукции от объёма поступлений
   [vhVolSupBlock, vhVolProcBlock].filter(Boolean).forEach(b => {
@@ -9257,14 +9215,14 @@ vhDz.addEventListener('drop', e => {
 vhDz.addEventListener('dragover', e => e.preventDefault());
 
 // ── PDF-экспорт отчёта ВХ (посекционно, как АН/Претензии) ──
-const exportVhPDF = async (asPptx = false) => {
+const exportVhPDF = async () => {
   if (!vhAnalytics) return;
   const btn = document.getElementById('btnPDF');
   const msg = document.getElementById('pdfMsg');
   const msgText = document.getElementById('pdfMsgText');
   btn.disabled = true;
   msg.style.display = '';
-  msgText.textContent = asPptx ? 'Готовим PowerPoint…' : 'Готовим PDF…';
+  msgText.textContent = 'Готовим PDF…';
   try {
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     await new Promise(r => setTimeout(r, 300));
@@ -9273,7 +9231,7 @@ const exportVhPDF = async (asPptx = false) => {
     const sections = Array.from(vhTab.querySelectorAll('.pdf-section'));
     if (!sections.length) throw new Error('Нет данных для экспорта');
     const baseName = (vhCurrentFileName || 'Входной_контроль').replace(/\.xlsx?$/i, '');
-    await renderSectionsToPDF(sections, baseName + '_аналитика.pdf', msgText, asPptx);
+    await renderSectionsToPDF(sections, baseName + '_аналитика.pdf', msgText);
   } catch (e) {
     console.error(e);
     alert('Ошибка экспорта PDF: ' + e.message);
@@ -9395,17 +9353,17 @@ const vhDateKey = d => d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padSta
 
 const initVhSvodFromAnalytics = (a) => {
   if (!a || !a.rawList) { vhSvodData = null; return; }
-  const curBySide = { sup: {}, proc: {}, dav: {}, unknown: {} };
+  const curBySide = { sup: {}, proc: {} };
   a.rawList.forEach(r => {
     if (!r.mass) return;
-    const side = r.type === 'Переработчик' ? 'proc' : r.type === 'Давалец' ? 'dav' : r.type === 'Поставщик' ? 'sup' : 'unknown';
+    const side = r.type === 'Переработчик' ? 'proc' : 'sup';
     curBySide[side][r.name] = (curBySide[side][r.name] || 0) + r.mass;
   });
   const fD = d => d ? `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}` : '';
   const cs = vhDateKey(a.minD), ce = vhDateKey(a.maxD);
   vhSvodData = {
     curBySide,
-    curTotal: { sup: a.sup.mass, proc: a.proc.mass, dav: a.dav.mass },
+    curTotal: { sup: a.sup.mass, proc: a.proc.mass },
     curStart: cs, curEnd: ce,
     curLabel: (a.minD && a.maxD) ? (cs === ce ? fD(a.minD) : `${fD(a.minD)} – ${fD(a.maxD)}`) : (vhCurrentFileName || 'текущий файл'),
     archiveRows: [], files: [], mode: 'file',
@@ -9486,12 +9444,12 @@ const renderVhSvod = () => {
       if (!r.dt) return;
       const pk = periodKey(vhDateKey(r.dt), vhSvodPeriod);
       if (pk.sort >= curStartSort) return;
-      if (!buckets[pk.key]) buckets[pk.key] = { label: pk.label, sort: pk.sort, sup: {}, proc: {}, dav: {}, unknown: {} };
-      const side = r.type === 'Переработчик' ? 'proc' : r.type === 'Давалец' ? 'dav' : r.type === 'Поставщик' ? 'sup' : 'unknown';
+      if (!buckets[pk.key]) buckets[pk.key] = { label: pk.label, sort: pk.sort, sup: {}, proc: {} };
+      const side = r.type === 'Переработчик' ? 'proc' : 'sup';
       buckets[pk.key][side][r.name] = (buckets[pk.key][side][r.name] || 0) + r.mass;
     });
     const sorted = Object.values(buckets).sort((a, b) => a.sort - b.sort);
-    if (sorted.length) { const last = sorted[sorted.length - 1]; prevBySide = { sup: last.sup, proc: last.proc, dav: last.dav, unknown: last.unknown }; prevLabel = last.label; }
+    if (sorted.length) { const last = sorted[sorted.length - 1]; prevBySide = { sup: last.sup, proc: last.proc }; prevLabel = last.label; }
   }
 
   if (!prevBySide) {
@@ -9563,13 +9521,11 @@ const renderVhSvod = () => {
       <div style="font-size:12px;color:var(--text-muted);margin:10px 2px 0;">${srcLine} · сравнение: <b>${esc(prevLabel)}</b> → <b>${esc(vhSvodData.curLabel)}</b></div>
       ${sideBlock('sup', '📦 Поставщики СиМ', C.blue)}
       ${sideBlock('proc', '🏭 Переработчики', C.orange)}
-      ${sideBlock('dav', 'Давальцы', C.purple)}
-      ${sideBlock('unknown', 'Тип не указан', C.mid)}
     `;
   });
   bindVhSvodControls();
 
-  ['sup', 'proc', 'dav', 'unknown'].forEach(sideKey => {
+  ['sup', 'proc'].forEach(sideKey => {
     const cur = vhSvodData.curBySide[sideKey] || {};
     const prev = prevBySide[sideKey] || {};
     // Те же объединения по каноническому ключу, что и в таблице выше,
@@ -9585,7 +9541,7 @@ const renderVhSvod = () => {
     if (!names.length) return;
     const el = document.getElementById(`vhsvod_${sideKey}`);
     if (!el) return;
-    const color = sideKey === 'sup' ? C.blue : sideKey === 'proc' ? C.orange : sideKey === 'dav' ? C.purple : C.mid;
+    const color = sideKey === 'sup' ? C.blue : C.orange;
     const ch = new Chart(el.getContext('2d'), {
       type: 'bar',
       data: {
@@ -9678,7 +9634,6 @@ const runVhComparison = async () => {
 };
 
 const renderVhComparison = (ds) => {
-  const hasDav = ds.some(d=>d.a.dav.actsCount>0);
   vhCmpCharts.forEach(c => { try { c.destroy(); } catch (e) {} });
   vhCmpCharts.length = 0;
   const mkC = (id, cfg) => mkVh(id, cfg, vhCmpCharts);
@@ -9698,7 +9653,7 @@ const renderVhComparison = (ds) => {
     <div class="cmp-kpi-grid">
       ${cmpKpiCard('Актов ВХ (уник. №)', ds.map(d => ({ name: d.period || d.name, val: fmt(d.a.totalActs) + ' шт' })))}
       ${cmpKpiCard('Масса несоответствий', ds.map(d => ({ name: d.period || d.name, val: fmtT(d.a.totalMass) })))}
-      ${cmpKpiCard(hasDav?'СиМ / переработчики / давальцы (акты)':'СиМ / переработчики (акты)', ds.map(d => ({ name: d.period || d.name, val: `${fmt(d.a.sup.actsCount)} / ${fmt(d.a.proc.actsCount)}${hasDav?' / '+fmt(d.a.dav.actsCount):''}` })))}
+      ${cmpKpiCard('СиМ / переработчики (акты)', ds.map(d => ({ name: d.period || d.name, val: `${fmt(d.a.sup.actsCount)} / ${fmt(d.a.proc.actsCount)}` })))}
     </div>
 
     <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:8px 0 20px;">
@@ -9742,12 +9697,12 @@ const renderVhComparison = (ds) => {
 
     <div class="pdf-section">
       ${sectionHead(1, 'Акты ВХ — сравнение', VH_TEAL)}
-      ${cardHTML(hasDav?'Количество актов по периодам (СиМ / переработчики / давальцы)':'Количество актов по периодам (СиМ / переработчики)', `<div class="chart-box" style="height:320px;"><canvas id="vcmp_acts"></canvas></div>`, VH_TEAL, true)}
+      ${cardHTML('Количество актов по периодам (СиМ / переработчики)', `<div class="chart-box" style="height:320px;"><canvas id="vcmp_acts"></canvas></div>`, VH_TEAL, true)}
     </div>
 
     <div class="pdf-section">
       ${sectionHead(2, 'Масса несоответствий — сравнение (кг)', C.orange)}
-      ${cardHTML(hasDav?'Масса по периодам (СиМ / переработчики / давальцы)':'Масса по периодам (СиМ / переработчики)', `<div class="chart-box" style="height:320px;"><canvas id="vcmp_mass"></canvas></div>`, C.orange, true)}
+      ${cardHTML('Масса по периодам (СиМ / переработчики)', `<div class="chart-box" style="height:320px;"><canvas id="vcmp_mass"></canvas></div>`, C.orange, true)}
     </div>
 
     <div class="pdf-section">
@@ -9822,19 +9777,17 @@ const renderVhComparison = (ds) => {
   mkC('vcmp_acts', baseCfg(shortLabels, [
     { label: 'Поставщики СиМ', data: ds.map(d => d.a.sup.actsCount), backgroundColor: C.blue, borderRadius: 4 },
     { label: 'Переработчики', data: ds.map(d => d.a.proc.actsCount), backgroundColor: C.orange, borderRadius: 4 },
-    ...(hasDav?[{label:'Давальцы',data:ds.map(d=>d.a.dav.actsCount),backgroundColor:C.purple,borderRadius:4}]:[]),
   ], 'акт(ов)', true));
 
   // 2. Масса (stacked)
   mkC('vcmp_mass', baseCfg(shortLabels, [
     { label: 'Поставщики СиМ', data: ds.map(d => Math.round(d.a.sup.mass)), backgroundColor: C.blue, borderRadius: 4 },
     { label: 'Переработчики', data: ds.map(d => Math.round(d.a.proc.mass)), backgroundColor: C.orange, borderRadius: 4 },
-    ...(hasDav?[{label:'Давальцы',data:ds.map(d=>d.a.dav.mass),backgroundColor:C.purple,borderRadius:4}]:[]),
   ], 'кг', true));
 
   // 3. Топ-8 контрагентов (grouped horizontal)
   const allContr = {};
-  ds.forEach(d => { d.a.sup.byNameMass.forEach(x => { allContr[x.name] = (allContr[x.name] || 0) + x.mass; }); d.a.proc.byNameMass.forEach(x => { allContr[x.name] = (allContr[x.name] || 0) + x.mass; }); d.a.dav.byNameMass.forEach(x=>{allContr[x.name]=(allContr[x.name]||0)+x.mass;}); });
+  ds.forEach(d => { d.a.sup.byNameMass.forEach(x => { allContr[x.name] = (allContr[x.name] || 0) + x.mass; }); d.a.proc.byNameMass.forEach(x => { allContr[x.name] = (allContr[x.name] || 0) + x.mass; }); });
   const topContr = Object.entries(allContr).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k]) => k);
   if (topContr.length) {
     const cfg = grpCfg(topContr.map(n => vhShort(n, 26)), topContr, 'кг');
@@ -9843,22 +9796,21 @@ const renderVhComparison = (ds) => {
       const map = {};
       d.a.sup.byNameMass.forEach(x => { map[x.name] = (map[x.name] || 0) + x.mass; });
       d.a.proc.byNameMass.forEach(x => { map[x.name] = (map[x.name] || 0) + x.mass; });
-      d.a.dav.byNameMass.forEach(x=>{map[x.name]=(map[x.name]||0)+x.mass;});
       set.data = topContr.map(n => Math.round(map[n] || 0));
     });
     mkC('vcmp_contr', cfg);
   }
 
   // 4. Критичность (stacked по периодам, акты)
-  const critKeys = VH_CRIT_ORDER.filter(c => ds.some(d => d.a.critData.some(x=>x.name===c)));
-  const critOf = (d,c) => d.a.critData.find(x=>x.name===c)?.count || 0;
+  const critKeys = VH_CRIT_ORDER.filter(c => ds.some(d => (d.a.sup.critData.find(x => x.name === c) || d.a.proc.critData.find(x => x.name === c))));
+  const critOf = (d, c) => ((d.a.sup.critData.find(x => x.name === c) || {}).count || 0) + ((d.a.proc.critData.find(x => x.name === c) || {}).count || 0);
   mkC('vcmp_crit', baseCfg(shortLabels,
     critKeys.map(c => ({ label: c, data: ds.map(d => critOf(d, c)), backgroundColor: VH_CRIT_COLORS[c] || C.mid, borderRadius: 3 })),
     'акт(ов)', true));
 
   // 5. Топ-8 видов несоответствий (grouped horizontal, масса)
   const allDefs = {};
-  ds.forEach(d => { d.a.sup.byDefectMass.forEach(x => { allDefs[x.full] = (allDefs[x.full] || 0) + x.mass; }); d.a.proc.byDefectMass.forEach(x => { allDefs[x.full] = (allDefs[x.full] || 0) + x.mass; }); d.a.dav.byDefectMass.forEach(x=>{allDefs[x.full]=(allDefs[x.full]||0)+x.mass;}); });
+  ds.forEach(d => { d.a.sup.byDefectMass.forEach(x => { allDefs[x.full] = (allDefs[x.full] || 0) + x.mass; }); d.a.proc.byDefectMass.forEach(x => { allDefs[x.full] = (allDefs[x.full] || 0) + x.mass; }); });
   const topDefs = Object.entries(allDefs).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k]) => k);
   if (topDefs.length) {
     const cfg = grpCfg(topDefs.map(n => vhShort(n, 40)), topDefs, 'кг');
@@ -9867,7 +9819,6 @@ const renderVhComparison = (ds) => {
       const map = {};
       d.a.sup.byDefectMass.forEach(x => { map[x.full] = (map[x.full] || 0) + x.mass; });
       d.a.proc.byDefectMass.forEach(x => { map[x.full] = (map[x.full] || 0) + x.mass; });
-      d.a.dav.byDefectMass.forEach(x=>{map[x.full]=(map[x.full]||0)+x.mass;});
       set.data = topDefs.map(n => Math.round(map[n] || 0));
     });
     mkC('vcmp_def', cfg);
@@ -9887,7 +9838,7 @@ const renderVhComparison = (ds) => {
 };
 
 // ── PDF для сравнения ВХ ──
-const exportVhComparePDF = async (asPptx = false) => {
+const exportVhComparePDF = async () => {
   const cont = document.getElementById('vhCompareContent');
   if (!cont || !cont.querySelector('canvas')) return;
   const btn = document.getElementById('btnPDF');
@@ -9895,12 +9846,12 @@ const exportVhComparePDF = async (asPptx = false) => {
   const msgText = document.getElementById('pdfMsgText');
   btn.disabled = true;
   msg.style.display = '';
-  msgText.textContent = asPptx ? 'Готовим PowerPoint…' : 'Готовим PDF…';
+  msgText.textContent = 'Готовим PDF…';
   try {
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     await new Promise(r => setTimeout(r, 300));
     vhCmpCharts.forEach(c => { try { c.resize(); } catch (e) {} });
-    await renderSectionsToPDF([cont], 'Сравнение_ВХ.pdf', msgText, asPptx);
+    await renderSectionsToPDF([cont], 'Сравнение_ВХ.pdf', msgText);
   } catch (e) {
     console.error(e);
     alert('Ошибка экспорта PDF: ' + e.message);
@@ -10077,15 +10028,16 @@ loadRecHistory();
   var FOREIGN_PAL = ['#8E6C8A', '#B07AA1', '#9C755F', '#76B7B2', '#BAB0AC', '#7B6D8D'];
 
   var UNITS = [
-    {k:'УПН',        id:'upn',    name:'УПН',          sub:'корпуса 7, 9, 13',          color:COL.orange},
+    {k:'УПН',        id:'upn',    name:'УПН',          sub:'корпуса 7, 13',             color:COL.orange},
     {k:'УМИ 8,9,11', id:'umi811', name:'УМИ 8, 9, 11', sub:'корпуса 8, 9, 11',          color:COL.blue},
     {k:'УМИ 2,4',    id:'umi24',  name:'УМИ 2, 4',     sub:'корпуса 2, 4',              color:COL.navy},
     {k:'ЦГЦ',        id:'cgc',    name:'ЦГЦ (ЦЦ)',     sub:'ЦЦ БЛ / АЛМЦ / корпус 1',   color:COL.sky}
   ];
   var SHIFT_SLIDES = [
-    {id:'sh_upn', k:'УПН',        name:'УПН',          sub:'корпуса 7, 9, 13'},
-    {id:'sh_umi', k:'УМИ 8,9,11', name:'УМИ 8, 9, 11', sub:'корпуса 8, 9, 11'},
-    {id:'sh_cgc', k:'ЦГЦ',        name:'ЦГЦ (ЦЦ)',     sub:'ЦЦ БЛ / АЛМЦ / корпус 1'}
+    {id:'sh_upn',   k:'УПН',        name:'УПН',          sub:'корпуса 7, 13'},
+    {id:'sh_umi24', k:'УМИ 2,4',    name:'УМИ 2, 4',     sub:'корпуса 2, 4'},
+    {id:'sh_umi',   k:'УМИ 8,9,11', name:'УМИ 8, 9, 11', sub:'корпуса 8, 9, 11'},
+    {id:'sh_cgc',   k:'ЦГЦ',        name:'ЦГЦ (ЦЦ)',     sub:'ЦЦ БЛ / АЛМЦ / корпус 1'}
   ];
   var CRIT_COL = {'Устранено':COL.mint,'Малозначительное':COL.blue,'Устранимое':COL.sky,'Неустранимое':COL.orange,'В работе':COL.amber,'Отработка технологии':COL.green,'В лом':COL.rust};
   /* Каждая смена и каждое сочетание смен — отдельно; служебные статусы — отдельными категориями */
@@ -10123,8 +10075,8 @@ loadRecHistory();
   /* ═════════════════════════════════════════════════════════════
      РАЗБОР ВЫГРУЗКИ — правила «Отчет АН»
      ═════════════════════════════════════════════════════════════ */
-  /* Критичность (правила ОРСМК): сочетание с «Устранимое» → «Устранимое»;
-     «Малозначительное + Неустранимое» → «Неустранимое». Без учета регистра. */
+  /* Критичность: та же классификация, что и в основном «Отчете АН» (normCrit).
+     Это обеспечивает одинаковое распределение одной и той же записи в обоих разделах. */
   function q15Crit(v){
     var s = clean(v), l = s.toLowerCase();
     if(!l) return 'Не указана';
@@ -10169,21 +10121,27 @@ loadRecHistory();
     return t;   // прочие значения — отдельной категорией, как есть
   }
 
-  /* Склад (место возникновения) → участок 15-минутки */
+  /* Склад (место возникновения) → участок 15-минутки.
+     УМИ распределяется только при распознанном корпусе 2/4 или 8/9/11.
+     «Не определено», просто «УМИ» без корпуса и неизвестные корпуса не относятся к УМИ. */
   function q15Unit(place){
     var u = detectUnit(place);
-    if(u === 'УМИ'){ var c = detectCorpus(place); return (c === 'корпус №2' || c === 'корпус №4') ? 'УМИ 2,4' : 'УМИ 8,9,11'; }
+    if(u === 'УМИ'){
+      var c = detectCorpus(place);
+      if(c === 'корпус №2' || c === 'корпус №4') return 'УМИ 2,4';
+      if(c === 'корпус №8' || c === 'корпус №9' || c === 'корпус №11') return 'УМИ 8,9,11';
+      return null;
+    }
     if(u === 'УПН' || u === 'ЦГЦ') return u;
     return null;   // Логистика, ОЭУ, Не определено и пр. — не входят в 15-минутку
   }
 
-  /* Дата контроля: дата из ячейки Excel может прийти со сдвигом в несколько
-     минут до полуночи (часовой пояс) — округляем до своего дня. */
+  /* Дата контроля: всегда сохраняем календарную дату из источника.
+     Время после 22:00 не переносит запись на следующие сутки. */
   function q15Date(v){
     var d = parseDate(v);
     if(!d || isNaN(d.getTime())) return null;
-    var mins = d.getHours()*60 + d.getMinutes();
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate() + (mins >= 22*60 ? 1 : 0));
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate());
   }
 
   /* Строки одной книги. prio — приоритет выгрузки (больше = свежее). */
@@ -10768,7 +10726,7 @@ loadRecHistory();
     SHIFT_SLIDES.forEach(function(X){ draws.push(renderShiftSlide(X, MKEY, wrap)); TM[X.id] = ['q15-'+X.id]; });
     draws.push(renderSummary(MKEY, pk, wrap)); TM.sum = ['q15-sum'];
     TM.all = Array.prototype.map.call(wrap.children, function(e){ return e.id; });
-    Array.prototype.forEach.call(wrap.children, function(e, i){ var pg = e.querySelector('.q-pg'); if(pg) pg.textContent = ''; });
+    Array.prototype.forEach.call(wrap.children, function(e, i){ var pg = e.querySelector('.q-pg'); if(pg) pg.textContent = String(i+1); });
     draws.forEach(function(f){ f(); });
     applyTabs();
     // Сверка с «Отчет АН»: сколько массы месяца не входит в 15-минутку
@@ -10797,11 +10755,13 @@ loadRecHistory();
     }
     return o;
   }
-  function exportPdf(asPptx = false){
-    asPptx = asPptx === true;
+  function exportPdf(){
     var jsPDF = window.jspdf && window.jspdf.jsPDF;
     if(!jsPDF || typeof html2canvas !== 'function'){ alert('Библиотеки jsPDF / html2canvas не загружены. Проверьте подключение к интернету.'); return; }
-    var visIds = (TM.all||[]).filter(function(id){ var e=$(id); return e && e.className.indexOf('q-hidden')<0; });
+    // «Все слайды» экспортирует весь раздел целиком; отдельные вкладки — только выбранный срез.
+    var visIds = CUR_TAB === 'all'
+      ? (TM.all || []).slice()
+      : (TM.all || []).filter(function(id){ var e=$(id); return e && e.className.indexOf('q-hidden')<0; });
     if(!visIds.length){ alert('Нет слайдов для сохранения.'); return; }
     var o = ovl(), msg = $('q15OvlMsg'), bar = $('q15OvlBar');
     o.className = 'q15-ovl q15-ovl-show';
@@ -10809,15 +10769,13 @@ loadRecHistory();
     var PW = 297, PH = 210, MG = 6;
     var IW = PW - MG*2, IH = IW * 890 / 1280;
     var IX = MG, IY = (PH - IH) / 2;
-    var pdf = asPptx ? null : new jsPDF({orientation:'landscape', unit:'mm', format:'a4', compress:true});
-    var pptx = asPptx ? new PptxGenJS() : null;
-    if(pptx){ pptx.defineLayout({name:'A4_LANDSCAPE',width:PW/25.4,height:PH/25.4}); pptx.layout='A4_LANDSCAPE'; }
+    var pdf = new jsPDF({orientation:'landscape', unit:'mm', format:'a4', compress:true});
     var si = 0;
     function finish(){
       bar.style.width = '100%'; msg.textContent = 'Сохранение…';
-      setTimeout(async function(){
+      setTimeout(function(){
         var part = CUR_TAB === 'all' ? '' : '_' + ($('q15Tabs').querySelector('[data-q="'+CUR_TAB+'"]').textContent.replace(/[^\wА-Яа-яЕе]+/g,'_').replace(/^_|_$/g,''));
-        try { var name='15-минутка_'+mkLabel(MKEY).replace(' ','_')+part; if(pptx) await pptx.writeFile({fileName:name+'.pptx'}); else pdf.save(name+'.pdf'); } catch(e){ alert('Ошибка сохранения: '+e.message); }
+        pdf.save('15-минутка_'+mkLabel(MKEY).replace(' ','_')+part+'.pdf');
         o.className = 'q15-ovl'; bar.style.width = '0';
       }, 150);
     }
@@ -10830,8 +10788,8 @@ loadRecHistory();
         html2canvas(el, { scale:2.5, useCORS:true, logging:false, backgroundColor:'#ffffff', width:1280, height:890,
           onclone:function(doc){ var c = doc.getElementById(visIds[si]); if(c){ c.style.borderRadius='0'; c.style.boxShadow='none'; } } })
         .then(function(cvs){
-          if(pptx) pptx.addSlide().addImage({data:cvs.toDataURL('image/png'),x:IX/25.4,y:IY/25.4,w:IW/25.4,h:IH/25.4});
-          else { if(si>0) pdf.addPage('a4', 'landscape'); pdf.addImage(cvs.toDataURL('image/png'), 'PNG', IX, IY, IW, IH, undefined, 'FAST'); }
+          if(si>0) pdf.addPage('a4', 'landscape');
+          pdf.addImage(cvs.toDataURL('image/png'), 'PNG', IX, IY, IW, IH, undefined, 'FAST');
           si++; next();
         }).catch(function(err){ alert('Ошибка при сохранении слайда: '+err.message); o.className='q15-ovl'; });
       }, 60);
@@ -10866,7 +10824,7 @@ loadRecHistory();
     if(SRC && SRC.mode === 'an' && s && SRC.stamp !== s){ useAn(); return; }   // в «Отчет АН» открыли другой файл
     if(SRC && RECS.length) renderAll();                             // перерисовать графики под видимый контейнер
   };
-  window.q15ExportPdf = function(asPptx){ if(RECS.length && MKEY) exportPdf(asPptx); };
+  window.q15ExportPdf = function(){ if(RECS.length && MKEY) exportPdf(); };
   window.q15HasData = function(){ return !!(RECS.length && MKEY); };
 })();
 </script>
